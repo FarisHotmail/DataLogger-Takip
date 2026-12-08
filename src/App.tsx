@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityFeedView } from './components/ActivityFeedView';
 import { AddPlateModal } from './components/AddPlateModal';
-import { GitHubDeployGuide } from './components/GitHubDeployGuide';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { LoginModal } from './components/LoginModal';
 import { MonthlySummaryView } from './components/MonthlySummaryView';
 import { NoteModal } from './components/NoteModal';
-import { SummaryCards } from './components/SummaryCards';
 import { Toolbar } from './components/Toolbar';
 import { TopBar } from './components/TopBar';
 import { TrackerTable } from './components/TrackerTable';
-import { UnlockModal } from './components/UnlockModal';
 import {
   buildBaselineRows,
   DEFAULT_WORKSPACE_ID,
@@ -16,6 +15,8 @@ import {
 } from './data/seedData';
 import {
   addPlateBatchWithLog,
+  changeUserPasswordWithLog,
+  ensureInitialUsersSeeded,
   logSessionUnlock,
   saveReadingWithLog,
   subscribeLogs,
@@ -26,22 +27,23 @@ import type {
   ActivityAction,
   ActivityItem,
   AppViewTab,
+  ExportFormat,
   FilterState,
   ReadingRecordDoc,
   ReadingRow,
 } from './types/datalogger';
+import { canViewActivityLogs } from './utils/authLogic';
+import { buildExportPayload } from './utils/exportData';
 import {
   buildReadingId,
   computeMonthlyResult,
   computeMonthlySummaries,
-  computeOverallStats,
   filterRows,
-  generateCsvContent,
   mergeRecordsWithOverrides,
   toggleReaderStatus,
 } from './utils/trackerLogic';
 
-const SESSION_STORAGE_KEY = 'enlog_access_session_v1';
+const SESSION_STORAGE_KEY = 'fasdat_enlog_session_v1';
 const THEME_STORAGE_KEY = 'enlog_theme';
 
 const DEFAULT_FILTERS: FilterState = {
@@ -64,8 +66,9 @@ function readStoredSession(): AccessSession | null {
     const parsed = JSON.parse(raw) as AccessSession;
     if (
       parsed &&
-      typeof parsed.userName === 'string' &&
-      (parsed.accessGroup === 'ENLOG' || parsed.accessGroup === 'FASDAT') &&
+      typeof parsed.userId === 'string' &&
+      typeof parsed.username === 'string' &&
+      (parsed.role === 'admin' || parsed.role === 'user') &&
       typeof parsed.authHash === 'string' &&
       parsed.authHash.length === 64
     ) {
@@ -87,18 +90,20 @@ export default function App() {
     return document.documentElement.classList.contains('dark');
   });
 
-  // Passcode authorization session
+  // User authentication session
   const [session, setSession] = useState<AccessSession | null>(() =>
     readStoredSession(),
   );
-  const [isUnlockOpen, setIsUnlockOpen] = useState(false);
-  const [unlockReason, setUnlockReason] = useState<string | null>(null);
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [loginReason, setLoginReason] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 
   // Real-time Firestore state
   const [cloudOverrides, setCloudOverrides] = useState<ReadingRecordDoc[]>([]);
   const [cloudLogs, setCloudLogs] = useState<ActivityItem[]>([]);
   const [cloudReady, setCloudReady] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
 
@@ -116,7 +121,7 @@ export default function App() {
     }
   }, [isDark]);
 
-  // Persist unlocked session in sessionStorage
+  // Persist user session in sessionStorage
   useEffect(() => {
     try {
       if (session) {
@@ -129,8 +134,20 @@ export default function App() {
     }
   }, [session]);
 
-  // Real-time Firestore subscriptions (always active for live shared viewing)
+  // Restrict İşlem Logları strictly to faris
+  const isAdminFaris = canViewActivityLogs(session);
   useEffect(() => {
+    if (activeTab === 'activity' && !isAdminFaris) {
+      setActiveTab('table');
+    }
+  }, [activeTab, isAdminFaris]);
+
+  // Ensure initial 5 users exist in Firebase table & subscribe to real-time readings
+  useEffect(() => {
+    void ensureInitialUsersSeeded().catch(() => {
+      // Non-fatal if offline; login will retry seeding
+    });
+
     const unsubReadings = subscribeReadings(
       DEFAULT_WORKSPACE_ID,
       (docs) => {
@@ -138,9 +155,21 @@ export default function App() {
         setCloudReady(true);
       },
       (err) => {
-        setBannerError(`Firebase okuma akışı hatası: ${err.message}`);
+        setBannerError(`Veritabanı senkronizasyon hatası: ${err.message}`);
       },
     );
+
+    return () => {
+      unsubReadings();
+    };
+  }, []);
+
+  // Subscribe to audit logs only when faris is logged in
+  useEffect(() => {
+    if (!isAdminFaris) {
+      setCloudLogs([]);
+      return;
+    }
 
     const unsubLogs = subscribeLogs(
       DEFAULT_WORKSPACE_ID,
@@ -148,18 +177,17 @@ export default function App() {
         setCloudLogs(items);
       },
       (err) => {
-        setBannerError(`Firebase log akışı hatası: ${err.message}`);
+        setBannerError(`İşlem logu akışı hatası: ${err.message}`);
       },
     );
 
     return () => {
-      unsubReadings();
       unsubLogs();
     };
-  }, []);
+  }, [isAdminFaris]);
 
-  const syncedIds = useMemo(
-    () => new Set(cloudOverrides.map((doc) => doc.id)),
+  const syncedDocMap = useMemo(
+    () => new Map(cloudOverrides.map((doc) => [doc.id, doc])),
     [cloudOverrides],
   );
 
@@ -178,17 +206,16 @@ export default function App() {
     [allRows, filters],
   );
 
-  const overallStats = useMemo(() => computeOverallStats(allRows), [allRows]);
   const monthlySummaries = useMemo(
     () => computeMonthlySummaries(allRows),
     [allRows],
   );
 
-  const requestUnlockFor = useCallback(
+  const requestLoginFor = useCallback(
     (reason: string, action: PendingAction | null) => {
-      setUnlockReason(reason);
+      setLoginReason(reason);
       setPendingAction(action);
-      setIsUnlockOpen(true);
+      setIsLoginOpen(true);
     },
     [],
   );
@@ -207,6 +234,7 @@ export default function App() {
       const summary = `${readerIndex}. Okuyucu ${prevStatus} → ${nextStatus} (${nextResult})`;
 
       setBusyRowId(row.id);
+      setIsSaving(true);
       setBannerError(null);
       try {
         await saveReadingWithLog({
@@ -220,7 +248,7 @@ export default function App() {
           note: row.note,
           isCustom: row.isCustom,
           isDeleted: false,
-          existsInFirestore: syncedIds.has(row.id),
+          existingDoc: syncedDocMap.get(row.id),
           changedFields: [readerIndex === 1 ? 'reader1' : 'reader2'],
           action,
           previousValue: `${readerIndex}. Okuyucu: ${prevStatus}`,
@@ -230,18 +258,20 @@ export default function App() {
         });
       } catch {
         setBannerError(
-          'Güncelleme Firebase üzerine kaydedilemedi. Bağlantınızı veya erişim şifrenizi kontrol edin.',
+          'Güncelleme veritabanına kaydedilemedi. Oturumunuzu veya bağlantınızı kontrol edin.',
         );
       } finally {
+        setIsSaving(false);
         setBusyRowId(null);
       }
     },
-    [syncedIds],
+    [syncedDocMap],
   );
 
   const executeRemoveCustomRow = useCallback(
     async (row: ReadingRow, activeSession: AccessSession) => {
       setBusyRowId(row.id);
+      setIsSaving(true);
       setBannerError(null);
       try {
         await saveReadingWithLog({
@@ -255,7 +285,7 @@ export default function App() {
           note: row.note,
           isCustom: row.isCustom,
           isDeleted: true,
-          existsInFirestore: syncedIds.has(row.id),
+          existingDoc: syncedDocMap.get(row.id),
           changedFields: ['isDeleted'],
           action: 'PLATE_REMOVED',
           previousValue: 'Aktif Kayıt',
@@ -264,15 +294,16 @@ export default function App() {
           session: activeSession,
         });
       } catch {
-        setBannerError('Kayıt kaldırılırken Firebase hatası oluştu.');
+        setBannerError('Kayıt kaldırılırken veritabanı hatası oluştu.');
       } finally {
+        setIsSaving(false);
         setBusyRowId(null);
       }
     },
-    [syncedIds],
+    [syncedDocMap],
   );
 
-  const handleUnlockSuccess = useCallback(
+  const handleLoginSuccess = useCallback(
     async (nextSession: AccessSession) => {
       setSession(nextSession);
       setBannerError(null);
@@ -280,7 +311,7 @@ export default function App() {
 
       const actionToRun = pendingAction;
       setPendingAction(null);
-      setUnlockReason(null);
+      setLoginReason(null);
 
       if (!actionToRun) return;
       if (actionToRun.type === 'toggle') {
@@ -300,32 +331,46 @@ export default function App() {
     [pendingAction, executeToggleReader, executeRemoveCustomRow],
   );
 
+  const handlePasswordChange = useCallback(
+    async (newHash: string) => {
+      if (!session) return;
+      setIsSaving(true);
+      try {
+        const updatedSession = await changeUserPasswordWithLog(session, newHash);
+        setSession(updatedSession);
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [session],
+  );
+
   const handleToggleReader = useCallback(
     async (row: ReadingRow, readerIndex: 1 | 2) => {
       if (!session) {
-        requestUnlockFor(
-          `${row.plate} (${row.monthLabel}) ${readerIndex}. Okuyucu durumunu güncellemek için adınızı ve yetkili şifreyi girin.`,
+        requestLoginFor(
+          `${row.plate} (${row.monthLabel}) ${readerIndex}. Okuyucu durumunu güncellemek için giriş yapın.`,
           { type: 'toggle', row, readerIndex },
         );
         return;
       }
       await executeToggleReader(row, readerIndex, session);
     },
-    [session, requestUnlockFor, executeToggleReader],
+    [session, requestLoginFor, executeToggleReader],
   );
 
   const handleOpenNote = useCallback(
     (row: ReadingRow) => {
       if (!session) {
-        requestUnlockFor(
-          `${row.plate} (${row.monthLabel}) kaydına not eklemek için adınızı ve yetkili şifreyi girin.`,
+        requestLoginFor(
+          `${row.plate} (${row.monthLabel}) kaydına not eklemek için giriş yapın.`,
           { type: 'note', row },
         );
         return;
       }
       setNoteEditingRow(row);
     },
-    [session, requestUnlockFor],
+    [session, requestLoginFor],
   );
 
   const handleSaveNote = useCallback(
@@ -337,53 +382,58 @@ export default function App() {
         ? `Satır notu güncellendi: "${note.slice(0, 80)}"`
         : 'Satır notu temizlendi';
 
-      await saveReadingWithLog({
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        readingId: row.id,
-        monthKey: row.monthKey,
-        monthLabel: row.monthLabel,
-        plate: row.plate,
-        reader1: row.reader1,
-        reader2: row.reader2,
-        note,
-        isCustom: row.isCustom,
-        isDeleted: false,
-        existsInFirestore: syncedIds.has(row.id),
-        changedFields: ['note'],
-        action: 'NOTE_UPDATED',
-        previousValue: prevNote,
-        newValue: nextNote,
-        summary,
-        session,
-      });
+      setIsSaving(true);
+      try {
+        await saveReadingWithLog({
+          workspaceId: DEFAULT_WORKSPACE_ID,
+          readingId: row.id,
+          monthKey: row.monthKey,
+          monthLabel: row.monthLabel,
+          plate: row.plate,
+          reader1: row.reader1,
+          reader2: row.reader2,
+          note,
+          isCustom: row.isCustom,
+          isDeleted: false,
+          existingDoc: syncedDocMap.get(row.id),
+          changedFields: ['note'],
+          action: 'NOTE_UPDATED',
+          previousValue: prevNote,
+          newValue: nextNote,
+          summary,
+          session,
+        });
+      } finally {
+        setIsSaving(false);
+      }
     },
-    [session, syncedIds],
+    [session, syncedDocMap],
   );
 
   const handleRemoveCustomRow = useCallback(
     async (row: ReadingRow) => {
       if (!session) {
-        requestUnlockFor(
-          `${row.plate} (${row.monthLabel}) kaydını kaldırmak için adınızı ve yetkili şifreyi girin.`,
+        requestLoginFor(
+          `${row.plate} (${row.monthLabel}) kaydını kaldırmak için giriş yapın.`,
           { type: 'removeCustom', row },
         );
         return;
       }
       await executeRemoveCustomRow(row, session);
     },
-    [session, requestUnlockFor, executeRemoveCustomRow],
+    [session, requestLoginFor, executeRemoveCustomRow],
   );
 
   const handleOpenAddPlate = useCallback(() => {
     if (!session) {
-      requestUnlockFor(
-        'Yeni plaka eklemek için adınızı ve yetkili şifreyi girin.',
+      requestLoginFor(
+        'Yeni plaka eklemek için giriş yapın.',
         { type: 'addPlate' },
       );
       return;
     }
     setIsAddPlateOpen(true);
-  }, [session, requestUnlockFor]);
+  }, [session, requestLoginFor]);
 
   const handleAddPlate = useCallback(
     async ({
@@ -402,38 +452,54 @@ export default function App() {
 
       if (monthsToAdd.length === 0) return;
 
-      await addPlateBatchWithLog({
-        workspaceId: DEFAULT_WORKSPACE_ID,
-        entries: monthsToAdd.map((m) => ({
-          readingId: buildReadingId(m.key, plate),
-          monthKey: m.key,
-          monthLabel: m.label,
-          plate,
-        })),
-        session,
-      });
+      setIsSaving(true);
+      try {
+        await addPlateBatchWithLog({
+          workspaceId: DEFAULT_WORKSPACE_ID,
+          entries: monthsToAdd.map((m) => ({
+            readingId: buildReadingId(m.key, plate),
+            monthKey: m.key,
+            monthLabel: m.label,
+            plate,
+          })),
+          session,
+        });
+      } finally {
+        setIsSaving(false);
+      }
     },
     [existingIds, session],
   );
 
-  const handleExportCsv = useCallback(() => {
-    const csv = generateCsvContent(filteredRows);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `enlog-datalogger-takip-${filters.monthKey === 'ALL' ? 'tum-donem' : filters.monthKey}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  }, [filteredRows, filters.monthKey]);
+  const handleExport = useCallback(
+    (format: ExportFormat) => {
+      const periodSuffix =
+        filters.monthKey === 'ALL' ? 'tum-donem' : filters.monthKey;
+      const payload = buildExportPayload(filteredRows, format, periodSuffix);
+      const blobPart: BlobPart =
+        payload.content instanceof Uint8Array
+          ? new Uint8Array(payload.content)
+          : payload.content;
+      const blob = new Blob([blobPart], { type: payload.mimeType });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = payload.filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    },
+    [filteredRows, filters.monthKey],
+  );
 
-  const syncStatusText = cloudReady
-    ? session
-      ? `Firebase Firestore canlı senkronizasyon aktif · Yetkili: ${session.userName} (${session.accessGroup})`
-      : 'Firebase Firestore canlı senkronizasyon aktif · Salt okunur mod (güncelleme için şifre ile yetki açın)'
-    : 'Firebase Firestore bağlantısı kuruluyor...';
+  const syncStatusText = bannerError
+    ? 'Veritabanı senkronizasyonu başarısız'
+    : !cloudReady
+      ? 'Veritabanına bağlanılıyor...'
+      : isSaving
+        ? 'Veritabanına kaydediliyor...'
+        : 'Veritabanı senkronizasyonu yapıldı';
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
@@ -441,12 +507,13 @@ export default function App() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         session={session}
-        onOpenUnlock={() => {
-          setUnlockReason(null);
+        onOpenLogin={() => {
+          setLoginReason(null);
           setPendingAction(null);
-          setIsUnlockOpen(true);
+          setIsLoginOpen(true);
         }}
-        onLockSession={() => {
+        onOpenChangePassword={() => setIsChangePasswordOpen(true)}
+        onLogout={() => {
           setSession(null);
           setPendingAction(null);
         }}
@@ -469,14 +536,6 @@ export default function App() {
           </div>
         )}
 
-        <SummaryCards
-          stats={overallStats}
-          onQuickFilter={(resultFilter) => {
-            setFilters((prev) => ({ ...prev, resultFilter }));
-            setActiveTab('table');
-          }}
-        />
-
         <Toolbar
           filters={filters}
           onFiltersChange={setFilters}
@@ -486,8 +545,9 @@ export default function App() {
           isDark={isDark}
           onToggleTheme={() => setIsDark((prev) => !prev)}
           onOpenAddPlate={handleOpenAddPlate}
-          onExportCsv={handleExportCsv}
+          onExport={handleExport}
           syncStatusText={syncStatusText}
+          isSyncError={Boolean(bannerError)}
           isLiveSynced={cloudReady}
           showTableControls={activeTab === 'table'}
         />
@@ -513,39 +573,37 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'activity' && (
+        {activeTab === 'activity' && isAdminFaris && (
           <ActivityFeedView
             activities={cloudLogs}
             session={session}
-            isLiveSynced={cloudReady}
-            onOpenUnlock={() => {
-              setUnlockReason(null);
-              setPendingAction(null);
-              setIsUnlockOpen(true);
-            }}
-            onLockSession={() => setSession(null)}
           />
         )}
-
-        {activeTab === 'github' && <GitHubDeployGuide />}
       </main>
 
       <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-4 px-4 sm:px-6 lg:px-8">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <span>ENLOG Datalogger Takip · Aralık 2026 – Kasım 2027</span>
+          <span>FASDAT-ENLOG DataLogger Takip · Aralık 2026 – Kasım 2027</span>
           <span>Aylık Hedef: Araç başına 2 okuma</span>
         </div>
       </footer>
 
-      <UnlockModal
-        isOpen={isUnlockOpen}
+      <LoginModal
+        isOpen={isLoginOpen}
         onClose={() => {
-          setIsUnlockOpen(false);
+          setIsLoginOpen(false);
           setPendingAction(null);
-          setUnlockReason(null);
+          setLoginReason(null);
         }}
-        onUnlock={handleUnlockSuccess}
-        reasonText={unlockReason}
+        onLoginSuccess={handleLoginSuccess}
+        reasonText={loginReason}
+      />
+
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        session={session}
+        onClose={() => setIsChangePasswordOpen(false)}
+        onSubmitNewPassword={handlePasswordChange}
       />
 
       <AddPlateModal

@@ -2,17 +2,28 @@ export type ReaderStatus = 'BEKLİYOR' | 'OKUNDU';
 
 export type MonthlyResult = 'OKUMA BEKLİYOR' | '1 OKUMA EKSİK' | 'TAMAMLANDI';
 
-export type AccessGroup = 'ENLOG' | 'FASDAT';
+export type UserRole = 'admin' | 'user';
+
+export interface UserAccountDoc {
+  id: string;
+  username: string;
+  passwordHash: string;
+  role: UserRole;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
 
 export interface AccessSession {
-  userName: string;
-  accessGroup: AccessGroup;
+  userId: string;
+  username: string;
+  role: UserRole;
   authHash: string;
-  unlockedAtIso: string;
+  loggedInAtIso: string;
 }
 
 export type ActivityAction =
   | 'SESSION_UNLOCKED'
+  | 'PASSWORD_CHANGED'
   | 'READER1_UPDATED'
   | 'READER2_UPDATED'
   | 'PLATE_ADDED'
@@ -38,7 +49,6 @@ export interface ReadingRow {
   isCustom: boolean;
   isDeleted: boolean;
   updatedByName?: string;
-  accessGroup?: AccessGroup;
   updatedAtIso?: string;
   synced: boolean;
 }
@@ -54,9 +64,11 @@ export interface ReadingRecordDoc {
   note: string;
   isCustom: boolean;
   isDeleted: boolean;
+  userId?: string;
   updatedByName: string;
-  accessGroup: AccessGroup;
   authHash?: string;
+  hasLegacyAccessGroup?: boolean;
+  createdAtRaw?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
   updatedAtIso?: string;
@@ -72,8 +84,8 @@ export interface ActivityItem {
   previousValue: string;
   newValue: string;
   summary: string;
+  userId: string;
   userName: string;
-  accessGroup: AccessGroup;
   createdAtIso: string;
 }
 
@@ -108,4 +120,6 @@ export interface MonthSummary {
   completionRate: number;
 }
 
-export type AppViewTab = 'table' | 'summary' | 'activity' | 'github';
+export type AppViewTab = 'table' | 'summary' | 'activity';
+
+export type ExportFormat = 'txt' | 'csv' | 'json' | 'xls' | 'xlsx';

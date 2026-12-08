@@ -92,7 +92,6 @@ export function mergeRecordsWithOverrides(
           note: doc.note ?? '',
           isDeleted: true,
           updatedByName: doc.updatedByName,
-          accessGroup: doc.accessGroup,
           updatedAtIso: doc.updatedAtIso,
           synced: true,
         });
@@ -113,7 +112,6 @@ export function mergeRecordsWithOverrides(
       isCustom: existing ? existing.isCustom : doc.isCustom,
       isDeleted: false,
       updatedByName: doc.updatedByName,
-      accessGroup: doc.accessGroup,
       updatedAtIso: doc.updatedAtIso,
       synced: true,
     });

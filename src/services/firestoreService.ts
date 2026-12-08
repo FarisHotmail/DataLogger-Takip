@@ -1,12 +1,14 @@
 import {
   collection,
   doc,
+  getDoc,
   limit,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   Timestamp,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -18,7 +20,14 @@ import type {
   ActivityItem,
   ReaderStatus,
   ReadingRecordDoc,
+  UserAccountDoc,
 } from '../types/datalogger';
+import {
+  INITIAL_USERS,
+  toUserDocId,
+  verifyUserCredentials,
+  type VerifyLoginResult,
+} from '../utils/authLogic';
 
 export enum OperationType {
   CREATE = 'create',
@@ -56,6 +65,134 @@ function timestampToIso(value: unknown): string {
   return new Date().toISOString();
 }
 
+let seedPromise: Promise<void> | null = null;
+
+export function ensureInitialUsersSeeded(): Promise<void> {
+  if (seedPromise) return seedPromise;
+
+  seedPromise = (async () => {
+    try {
+      const adminRef = doc(db, 'users', 'faris');
+      const adminSnap = await getDoc(adminRef);
+      if (adminSnap.exists()) {
+        // Check if remaining seeded users exist only if admin was newly seeded or verify silently
+        return;
+      }
+
+      const snaps = await Promise.all(
+        INITIAL_USERS.map((u) => getDoc(doc(db, 'users', u.id))),
+      );
+
+      const batch = writeBatch(db);
+      let hasWrites = false;
+
+      INITIAL_USERS.forEach((user, idx) => {
+        if (!snaps[idx].exists()) {
+          hasWrites = true;
+          batch.set(doc(db, 'users', user.id), {
+            id: user.id,
+            username: user.username,
+            passwordHash: user.passwordHash,
+            role: user.role,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+
+      if (hasWrites) {
+        await batch.commit();
+      }
+    } catch (err) {
+      seedPromise = null;
+      throw err;
+    }
+  })();
+
+  return seedPromise;
+}
+
+export async function authenticateUserWithFirestore(
+  usernameRaw: string,
+  passwordRaw: string,
+): Promise<VerifyLoginResult> {
+  const userId = toUserDocId(usernameRaw);
+  if (userId.length < 2) {
+    return { ok: false, error: 'Lütfen kullanıcı adınızı girin.' };
+  }
+  if (!passwordRaw) {
+    return { ok: false, error: 'Lütfen şifrenizi girin.' };
+  }
+
+  const userRef = doc(db, 'users', userId);
+  try {
+    let snap = await getDoc(userRef);
+    if (!snap.exists() && INITIAL_USERS.some((u) => u.id === userId)) {
+      await ensureInitialUsersSeeded();
+      snap = await getDoc(userRef);
+    }
+
+    if (!snap.exists()) {
+      return { ok: false, error: 'Kullanıcı adı veya şifre hatalı.' };
+    }
+
+    const d = snap.data();
+    const account: UserAccountDoc = {
+      id: d.id,
+      username: d.username,
+      passwordHash: d.passwordHash,
+      role: d.role,
+    };
+    return verifyUserCredentials(usernameRaw, passwordRaw, account);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${userId}`);
+  }
+}
+
+export async function changeUserPasswordWithLog(
+  session: AccessSession,
+  newHash: string,
+): Promise<AccessSession> {
+  const userPath = `users/${session.userId}`;
+  const userRef = doc(db, 'users', session.userId);
+
+  try {
+    await updateDoc(userRef, {
+      passwordHash: newHash,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  }
+
+  const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const logRef = doc(db, 'logs', logId);
+  try {
+    await setDoc(logRef, {
+      id: logId,
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      readingId: 'ACCOUNT',
+      plate: 'HESAP',
+      monthLabel: 'Genel',
+      action: 'PASSWORD_CHANGED',
+      previousValue: '***',
+      newValue: 'Güncellendi',
+      summary: `${session.username} kendi şifresini değiştirdi`,
+      userId: session.userId,
+      userName: session.username,
+      authHash: newHash,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `logs/${logId}`);
+  }
+
+  return {
+    ...session,
+    authHash: newHash,
+  };
+}
+
 export function subscribeReadings(
   workspaceId: string,
   onData: (docs: ReadingRecordDoc[]) => void,
@@ -84,8 +221,10 @@ export function subscribeReadings(
           note: d.note ?? '',
           isCustom: Boolean(d.isCustom),
           isDeleted: Boolean(d.isDeleted),
+          userId: d.userId ?? '',
           updatedByName: d.updatedByName ?? '',
-          accessGroup: d.accessGroup ?? 'ENLOG',
+          hasLegacyAccessGroup: d.accessGroup !== undefined,
+          createdAtRaw: d.createdAt,
           updatedAtIso: timestampToIso(d.updatedAt),
         };
       });
@@ -129,8 +268,8 @@ export function subscribeLogs(
             previousValue: d.previousValue ?? '-',
             newValue: d.newValue ?? '-',
             summary: d.summary,
-            userName: d.userName ?? 'Operatör',
-            accessGroup: d.accessGroup ?? 'ENLOG',
+            userId: d.userId ?? '',
+            userName: d.userName ?? 'Kullanıcı',
             createdAtIso: timestampToIso(d.createdAt),
           };
         })
@@ -159,11 +298,11 @@ export async function logSessionUnlock(session: AccessSession): Promise<void> {
       plate: 'OTURUM',
       monthLabel: 'Genel',
       action: 'SESSION_UNLOCKED',
-      previousValue: 'Salt Okunur',
-      newValue: `${session.accessGroup} Yetkili`,
-      summary: `${session.userName} (${session.accessGroup}) düzenleme oturumunu açtı`,
-      userName: session.userName.slice(0, 80),
-      accessGroup: session.accessGroup,
+      previousValue: 'Çıkış',
+      newValue: 'Aktif Oturum',
+      summary: `${session.username} sisteme giriş yaptı`,
+      userId: session.userId,
+      userName: session.username,
       authHash: session.authHash,
       createdAt: serverTimestamp(),
     });
@@ -183,7 +322,7 @@ export interface SaveReadingParams {
   note: string;
   isCustom: boolean;
   isDeleted: boolean;
-  existsInFirestore: boolean;
+  existingDoc?: ReadingRecordDoc;
   changedFields: ('reader1' | 'reader2' | 'note' | 'isDeleted')[];
   action: ActivityAction;
   previousValue: string;
@@ -205,11 +344,10 @@ export async function saveReadingWithLog(
   );
   const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const logRef = doc(db, 'logs', logId);
-  const userName = params.session.userName.slice(0, 80);
 
   const batch = writeBatch(db);
 
-  if (!params.existsInFirestore) {
+  if (!params.existingDoc) {
     batch.set(readingRef, {
       id: params.readingId,
       workspaceId: params.workspaceId,
@@ -221,16 +359,34 @@ export async function saveReadingWithLog(
       note: params.note.slice(0, 200),
       isCustom: params.isCustom,
       isDeleted: params.isDeleted,
-      updatedByName: userName,
-      accessGroup: params.session.accessGroup,
+      userId: params.session.userId,
+      updatedByName: params.session.username,
       authHash: params.session.authHash,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+  } else if (params.existingDoc.hasLegacyAccessGroup && params.existingDoc.createdAtRaw) {
+    batch.set(readingRef, {
+      id: params.readingId,
+      workspaceId: params.workspaceId,
+      monthKey: params.monthKey,
+      monthLabel: params.monthLabel,
+      plate: params.plate,
+      reader1: params.reader1,
+      reader2: params.reader2,
+      note: params.note.slice(0, 200),
+      isCustom: params.isCustom,
+      isDeleted: params.isDeleted,
+      userId: params.session.userId,
+      updatedByName: params.session.username,
+      authHash: params.session.authHash,
+      createdAt: params.existingDoc.createdAtRaw,
+      updatedAt: serverTimestamp(),
+    });
   } else {
     const updatePayload: Record<string, unknown> = {
-      updatedByName: userName,
-      accessGroup: params.session.accessGroup,
+      userId: params.session.userId,
+      updatedByName: params.session.username,
       authHash: params.session.authHash,
       updatedAt: serverTimestamp(),
     };
@@ -259,8 +415,8 @@ export async function saveReadingWithLog(
     previousValue: params.previousValue.slice(0, 200),
     newValue: params.newValue.slice(0, 200),
     summary: params.summary.slice(0, 200),
-    userName,
-    accessGroup: params.session.accessGroup,
+    userId: params.session.userId,
+    userName: params.session.username,
     authHash: params.session.authHash,
     createdAt: serverTimestamp(),
   });
@@ -270,7 +426,7 @@ export async function saveReadingWithLog(
   } catch (error) {
     handleFirestoreError(
       error,
-      params.existsInFirestore ? OperationType.UPDATE : OperationType.CREATE,
+      params.existingDoc ? OperationType.UPDATE : OperationType.CREATE,
       readingPath,
     );
   }
@@ -281,7 +437,6 @@ export async function addPlateBatchWithLog(params: {
   entries: { readingId: string; monthKey: string; monthLabel: string; plate: string }[];
   session: AccessSession;
 }): Promise<void> {
-  const userName = params.session.userName.slice(0, 80);
   const path = `workspaces/${params.workspaceId}/readings`;
   const batch = writeBatch(db);
 
@@ -304,8 +459,8 @@ export async function addPlateBatchWithLog(params: {
       note: '',
       isCustom: true,
       isDeleted: false,
-      updatedByName: userName,
-      accessGroup: params.session.accessGroup,
+      userId: params.session.userId,
+      updatedByName: params.session.username,
       authHash: params.session.authHash,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -331,8 +486,8 @@ export async function addPlateBatchWithLog(params: {
       previousValue: 'Yok',
       newValue: `${params.entries.length} Aylık Kayıt`,
       summary: summary.slice(0, 200),
-      userName,
-      accessGroup: params.session.accessGroup,
+      userId: params.session.userId,
+      userName: params.session.username,
       authHash: params.session.authHash,
       createdAt: serverTimestamp(),
     });

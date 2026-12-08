@@ -1,4 +1,4 @@
-import type { AccessGroup, AccessSession } from '../types/datalogger';
+import type { AccessSession, UserAccountDoc, UserRole } from '../types/datalogger';
 
 // Pure synchronous SHA-256 implementation for browser & Node environments
 const K = new Uint32Array([
@@ -79,71 +79,146 @@ export function sha256Hex(input: string): string {
     .join('');
 }
 
-export const PASSCODE_HASHES: Record<AccessGroup, string> = {
-  ENLOG: 'f1e7a6de3b4e4b28834b1bf6472312fea59d0d8044248d93e237f7870ce77089',
-  FASDAT: '29a839ae0944b7784d3f99569d02bd9a3d98eeaa51f1cd718c086b726279ce82',
-};
-
-export function normalizePasscode(raw: string): string {
-  return raw.trim().replaceAll('İ', 'i').toLocaleLowerCase('en-US');
+export interface InitialSeedUser {
+  id: string;
+  username: string;
+  passwordHash: string;
+  role: UserRole;
 }
 
-export type VerifyPasscodeResult =
+export const INITIAL_USERS: InitialSeedUser[] = [
+  {
+    id: 'faris',
+    username: 'faris',
+    passwordHash: '7144d45718cf1534c2b62e2f8d07a8b388dcda4d0a74b58850adcd5684ca62a6', // 918100
+    role: 'admin',
+  },
+  {
+    id: 'salim',
+    username: 'salim',
+    passwordHash: '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b', // 1
+    role: 'user',
+  },
+  {
+    id: 'emre',
+    username: 'emre',
+    passwordHash: '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b', // 1
+    role: 'user',
+  },
+  {
+    id: 'yucel',
+    username: 'yücel',
+    passwordHash: '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b', // 1
+    role: 'user',
+  },
+  {
+    id: 'ibrahim',
+    username: 'ibrahim',
+    passwordHash: '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b', // 1
+    role: 'user',
+  },
+];
+
+export function toUserDocId(usernameRaw: string): string {
+  return usernameRaw
+    .trim()
+    .replaceAll('İ', 'i')
+    .replaceAll('I', 'i')
+    .replaceAll('ı', 'i')
+    .replaceAll('Ü', 'u')
+    .replaceAll('ü', 'u')
+    .replaceAll('Ö', 'o')
+    .replaceAll('ö', 'o')
+    .replaceAll('Ş', 's')
+    .replaceAll('ş', 's')
+    .replaceAll('Ç', 'c')
+    .replaceAll('ç', 'c')
+    .replaceAll('Ğ', 'g')
+    .replaceAll('ğ', 'g')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+}
+
+export type VerifyLoginResult =
   | { ok: true; session: AccessSession }
   | { ok: false; error: string };
 
-export function verifyAccessPasscode(
-  userNameRaw: string,
-  passcodeRaw: string,
-): VerifyPasscodeResult {
-  const userName = userNameRaw.trim();
-  if (userName.length < 2) {
+export function verifyUserCredentials(
+  usernameRaw: string,
+  passwordRaw: string,
+  account: UserAccountDoc | null,
+): VerifyLoginResult {
+  const trimmedUsername = usernameRaw.trim();
+  if (trimmedUsername.length < 2) {
     return {
       ok: false,
-      error: 'Lütfen adınızı veya kullanıcı adınızı girin (en az 2 karakter).',
+      error: 'Lütfen kullanıcı adınızı girin.',
     };
   }
-  if (userName.length > 80) {
+  if (!passwordRaw) {
     return {
       ok: false,
-      error: 'Kullanıcı adı en fazla 80 karakter olabilir.',
+      error: 'Lütfen şifrenizi girin.',
+    };
+  }
+  if (!account) {
+    return {
+      ok: false,
+      error: 'Kullanıcı adı veya şifre hatalı.',
     };
   }
 
-  const normalizedPasscode = normalizePasscode(passcodeRaw);
-  if (!normalizedPasscode) {
+  const digest = sha256Hex(passwordRaw);
+  if (digest !== account.passwordHash) {
     return {
       ok: false,
-      error: 'Lütfen erişim şifresini girin.',
-    };
-  }
-
-  const digest = sha256Hex(normalizedPasscode);
-  if (digest === PASSCODE_HASHES.ENLOG) {
-    return {
-      ok: true,
-      session: {
-        userName,
-        accessGroup: 'ENLOG',
-        authHash: digest,
-        unlockedAtIso: new Date().toISOString(),
-      },
-    };
-  }
-  if (digest === PASSCODE_HASHES.FASDAT) {
-    return {
-      ok: true,
-      session: {
-        userName,
-        accessGroup: 'FASDAT',
-        authHash: digest,
-        unlockedAtIso: new Date().toISOString(),
-      },
+      error: 'Kullanıcı adı veya şifre hatalı.',
     };
   }
 
   return {
-    ok: false,
-    error: 'Geçersiz şifre. Güncelleme yapabilmek için geçerli şifreyi girin.',
+    ok: true,
+    session: {
+      userId: account.id,
+      username: account.username,
+      role: account.role,
+      authHash: digest,
+      loggedInAtIso: new Date().toISOString(),
+    },
   };
+}
+
+export type ValidatePasswordChangeResult =
+  | { ok: true; newHash: string }
+  | { ok: false; error: string };
+
+export function validatePasswordChange(
+  currentPassword: string,
+  newPassword: string,
+  confirmPassword: string,
+  expectedCurrentHash: string,
+): ValidatePasswordChangeResult {
+  if (!currentPassword) {
+    return { ok: false, error: 'Lütfen mevcut şifrenizi girin.' };
+  }
+  if (sha256Hex(currentPassword) !== expectedCurrentHash) {
+    return { ok: false, error: 'Mevcut şifreniz hatalı.' };
+  }
+  if (!newPassword || newPassword.trim().length === 0) {
+    return { ok: false, error: 'Yeni şifre boş bırakılamaz.' };
+  }
+  if (newPassword.length > 80) {
+    return { ok: false, error: 'Yeni şifre en fazla 80 karakter olabilir.' };
+  }
+  if (newPassword !== confirmPassword) {
+    return { ok: false, error: 'Yeni şifre tekrarı uyuşmuyor.' };
+  }
+  if (newPassword === currentPassword) {
+    return { ok: false, error: 'Yeni şifre mevcut şifreden farklı olmalıdır.' };
+  }
+  return { ok: true, newHash: sha256Hex(newPassword) };
+}
+
+export function canViewActivityLogs(session: AccessSession | null): boolean {
+  return Boolean(session && session.userId === 'faris' && session.role === 'admin');
 }

@@ -1,5 +1,48 @@
 {
   "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authorized tracker user stored in Firestore with hashed password and role.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_\\-]+$",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "passwordHash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "maxLength": 64
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "user"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "username",
+        "passwordHash",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "ReadingRecord": {
       "title": "ReadingRecord",
       "description": "Monthly datalogger reading state for a single vehicle plate.",
@@ -48,14 +91,16 @@
         "isDeleted": {
           "type": "boolean"
         },
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-z0-9_\\-]+$",
+          "minLength": 2,
+          "maxLength": 32
+        },
         "updatedByName": {
           "type": "string",
           "minLength": 2,
-          "maxLength": 80
-        },
-        "accessGroup": {
-          "type": "string",
-          "enum": ["ENLOG", "FASDAT"]
+          "maxLength": 32
         },
         "authHash": {
           "type": "string",
@@ -82,8 +127,8 @@
         "note",
         "isCustom",
         "isDeleted",
+        "userId",
         "updatedByName",
-        "accessGroup",
         "authHash",
         "createdAt",
         "updatedAt"
@@ -91,7 +136,7 @@
     },
     "AuditLog": {
       "title": "AuditLog",
-      "description": "Immutable Firebase audit log recording who performed what action and when.",
+      "description": "Immutable Firebase audit log recording which user performed which action and when.",
       "type": "object",
       "properties": {
         "id": {
@@ -106,7 +151,7 @@
         },
         "readingId": {
           "type": "string",
-          "pattern": "^([0-9]{4}-[0-9]{2}__[A-Z0-9]{4,12}|SESSION)$",
+          "pattern": "^([0-9]{4}-[0-9]{2}__[A-Z0-9]{4,12}|SESSION|ACCOUNT)$",
           "maxLength": 40
         },
         "plate": {
@@ -123,6 +168,7 @@
           "type": "string",
           "enum": [
             "SESSION_UNLOCKED",
+            "PASSWORD_CHANGED",
             "READER1_UPDATED",
             "READER2_UPDATED",
             "PLATE_ADDED",
@@ -143,14 +189,16 @@
           "minLength": 1,
           "maxLength": 200
         },
+        "userId": {
+          "type": "string",
+          "pattern": "^[a-z0-9_\\-]+$",
+          "minLength": 2,
+          "maxLength": 32
+        },
         "userName": {
           "type": "string",
           "minLength": 2,
-          "maxLength": 80
-        },
-        "accessGroup": {
-          "type": "string",
-          "enum": ["ENLOG", "FASDAT"]
+          "maxLength": 32
         },
         "authHash": {
           "type": "string",
@@ -172,14 +220,18 @@
         "previousValue",
         "newValue",
         "summary",
+        "userId",
         "userName",
-        "accessGroup",
         "authHash",
         "createdAt"
       ]
     }
   },
   "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authorized user accounts with hashed passwords and roles."
+    },
     "/workspaces/{workspaceId}/readings/{readingId}": {
       "schema": { "$ref": "#/entities/ReadingRecord" },
       "description": "Real-time datalogger reading state per month and vehicle plate."

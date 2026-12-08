@@ -4,7 +4,7 @@ export const DEFAULT_WORKSPACE_ID = 'enlog-2026-2027';
 
 export const WORKSPACE_DEFAULTS = {
   id: DEFAULT_WORKSPACE_ID,
-  name: 'ENLOG | DATALOGGER TAKİP',
+  name: 'FASDAT-ENLOG DataLogger Takip',
   supplier: 'ENLOG',
   period: 'Aralık 2026 – Kasım 2027',
   monthlyTarget: 2,

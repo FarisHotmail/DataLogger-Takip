@@ -1,6 +1,7 @@
-import { Download, Moon, Plus, RotateCcw, Search, Sun } from 'lucide-react';
+import { ChevronDown, Download, Moon, Plus, RotateCcw, Search, Sun } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { MONTHS } from '../data/seedData';
-import type { FilterState, MonthlyResult } from '../types/datalogger';
+import type { ExportFormat, FilterState, MonthlyResult } from '../types/datalogger';
 
 interface ToolbarProps {
   filters: FilterState;
@@ -11,8 +12,9 @@ interface ToolbarProps {
   isDark: boolean;
   onToggleTheme: () => void;
   onOpenAddPlate: () => void;
-  onExportCsv: () => void;
+  onExport: (format: ExportFormat) => void;
   syncStatusText: string;
+  isSyncError: boolean;
   isLiveSynced: boolean;
   showTableControls: boolean;
 }
@@ -24,6 +26,14 @@ const RESULT_OPTIONS: { value: 'ALL' | MonthlyResult; label: string }[] = [
   { value: 'OKUMA BEKLİYOR', label: 'Okuma Bekliyor' },
 ];
 
+const EXPORT_OPTIONS: { format: ExportFormat; label: string; desc: string }[] = [
+  { format: 'txt', label: 'TXT (.txt)', desc: 'Düz Metin Tablosu' },
+  { format: 'csv', label: 'CSV (.csv)', desc: 'Noktalı Virgüllü Veri' },
+  { format: 'json', label: 'JSON (.json)', desc: 'Yapısal JSON Verisi' },
+  { format: 'xls', label: 'XLS (.xls)', desc: 'Excel 97-2003 Çalışma Kitabı' },
+  { format: 'xlsx', label: 'XLSX (.xlsx)', desc: 'Excel Çalışma Kitabı' },
+];
+
 export function Toolbar({
   filters,
   onFiltersChange,
@@ -33,16 +43,38 @@ export function Toolbar({
   isDark,
   onToggleTheme,
   onOpenAddPlate,
-  onExportCsv,
+  onExport,
   syncStatusText,
+  isSyncError,
   isLiveSynced,
   showTableControls,
 }: ToolbarProps) {
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+
   const hasActiveFilter =
     filters.search.trim() !== '' ||
     filters.monthKey !== 'ALL' ||
     filters.resultFilter !== 'ALL' ||
     filters.readerFilter !== 'ALL';
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    function handlePointerDown(e: MouseEvent) {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [exportMenuOpen]);
 
   return (
     <section className="space-y-4">
@@ -57,12 +89,14 @@ export function Toolbar({
             <span aria-hidden="true" className="hidden sm:inline text-slate-300 dark:text-slate-700">·</span>
             <span>Aylık Hedef: 2 Okuma</span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs">
             <span
               className={
-                isLiveSynced
-                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-                  : 'text-slate-600 dark:text-slate-400'
+                isSyncError
+                  ? 'text-rose-600 dark:text-rose-400 font-medium'
+                  : isLiveSynced
+                    ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                    : 'text-slate-600 dark:text-slate-400'
               }
             >
               {syncStatusText}
@@ -99,14 +133,47 @@ export function Toolbar({
             <span>Yeni Plaka Ekle</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onExportCsv}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg bg-sky-600 text-white hover:bg-sky-700 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Download className="w-4 h-4" aria-hidden="true" />
-            <span>CSV İndir</span>
-          </button>
+          <div className="relative" ref={exportMenuRef}>
+            <button
+              type="button"
+              onClick={() => setExportMenuOpen((prev) => !prev)}
+              aria-haspopup="menu"
+              aria-expanded={exportMenuOpen}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg bg-sky-600 text-white hover:bg-sky-700 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>Verileri İndir</span>
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+
+            {exportMenuOpen && (
+              <div
+                role="menu"
+                aria-label="Dosya türü seçin"
+                className="absolute right-0 mt-2 w-56 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg py-1.5 z-40"
+              >
+                {EXPORT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.format}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      onExport(opt.format);
+                    }}
+                    className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex flex-col"
+                  >
+                    <span className="text-xs sm:text-sm font-medium text-slate-900 dark:text-slate-100">
+                      {opt.label}
+                    </span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">
+                      {opt.desc}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -171,7 +238,7 @@ export function Toolbar({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-lg max-w-full overflow-x-auto w-fit">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-lg max-w-full w-full sm:w-fit">
             {RESULT_OPTIONS.map((opt) => {
               const active = filters.resultFilter === opt.value;
               return (

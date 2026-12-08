@@ -1,44 +1,70 @@
-import { Lock, Unlock } from 'lucide-react';
+import { ChevronDown, KeyRound, LogIn, LogOut, User } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { AccessSession, AppViewTab } from '../types/datalogger';
+import { canViewActivityLogs } from '../utils/authLogic';
 
 interface TopBarProps {
   activeTab: AppViewTab;
   onTabChange: (tab: AppViewTab) => void;
   session: AccessSession | null;
-  onOpenUnlock: () => void;
-  onLockSession: () => void;
+  onOpenLogin: () => void;
+  onOpenChangePassword: () => void;
+  onLogout: () => void;
 }
-
-const NAV_ITEMS: { id: AppViewTab; label: string }[] = [
-  { id: 'table', label: 'Takip Tablosu' },
-  { id: 'summary', label: 'Aylık Özet' },
-  { id: 'activity', label: 'İşlem Logları' },
-  { id: 'github', label: 'GitHub Yayın' },
-];
 
 export function TopBar({
   activeTab,
   onTabChange,
   session,
-  onOpenUnlock,
-  onLockSession,
+  onOpenLogin,
+  onOpenChangePassword,
+  onLogout,
 }: TopBarProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+
+  const navItems: { id: AppViewTab; label: string }[] = [
+    { id: 'table', label: 'Takip Tablosu' },
+    { id: 'summary', label: 'Aylık Özet' },
+    ...(canViewActivityLogs(session)
+      ? [{ id: 'activity' as const, label: 'İşlem Logları' }]
+      : []),
+  ];
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handlePointerDown(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuOpen]);
+
   return (
     <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-6 lg:gap-8">
         <button
           type="button"
           onClick={() => onTabChange('table')}
-          className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-md"
+          className="min-w-0 truncate text-sm sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-md"
         >
-          ENLOG Datalogger Takip
+          FASDAT-ENLOG DataLogger Takip
         </button>
 
         <nav
           aria-label="Ana gezinme"
           className="hidden md:flex items-center gap-6"
         >
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
               <button
@@ -63,27 +89,62 @@ export function TopBar({
           })}
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0" ref={menuRef}>
           {session ? (
-            <button
-              type="button"
-              onClick={onLockSession}
-              aria-label={`Düzenleme yetkisini kilitle (${session.userName} · ${session.accessGroup})`}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-            >
-              <Unlock className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="max-w-[150px] truncate">
-                {session.userName} ({session.accessGroup})
-              </span>
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((prev) => !prev)}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              >
+                <User className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="max-w-[96px] sm:max-w-[140px] truncate">{session.username}</span>
+                <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Hesap menüsü"
+                  className="absolute right-0 mt-2 w-48 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-lg py-1.5 z-40"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenChangePassword();
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs sm:text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
+                  >
+                    <KeyRound className="w-4 h-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                    <span>Şifre Değiştir</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onLogout();
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-xs sm:text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-2 transition-colors"
+                  >
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
+                    <span>Çıkış Yap</span>
+                  </button>
+                </div>
+              )}
+            </div>
           ) : (
             <button
               type="button"
-              onClick={onOpenUnlock}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
+              onClick={onOpenLogin}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium rounded-lg bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 hover:bg-slate-800 dark:hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
             >
-              <Lock className="w-4 h-4" aria-hidden="true" />
-              <span>Düzenlemeyi Aç</span>
+              <LogIn className="w-4 h-4" aria-hidden="true" />
+              <span>Giriş Yap</span>
             </button>
           )}
         </div>
@@ -93,7 +154,7 @@ export function TopBar({
         aria-label="Mobil gezinme"
         className="md:hidden border-t border-slate-200 dark:border-slate-800 px-4 flex items-center gap-4 overflow-x-auto"
       >
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const isActive = activeTab === item.id;
           return (
             <button

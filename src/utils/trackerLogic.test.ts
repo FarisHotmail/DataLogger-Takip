@@ -67,8 +67,8 @@ test('mergeRecordsWithOverrides applies live updates, custom plates, and soft de
       note: 'Tamamlandı',
       isCustom: false,
       isDeleted: false,
+      userId: 'ahmet',
       updatedByName: 'Ahmet',
-      accessGroup: 'ENLOG',
     },
     {
       id: buildReadingId('2026-12', '35NEW999'),
@@ -81,8 +81,8 @@ test('mergeRecordsWithOverrides applies live updates, custom plates, and soft de
       note: '',
       isCustom: true,
       isDeleted: false,
+      userId: 'ahmet',
       updatedByName: 'Ahmet',
-      accessGroup: 'ENLOG',
     },
     {
       id: buildReadingId('2026-12', '34CUS782'),
@@ -95,8 +95,8 @@ test('mergeRecordsWithOverrides applies live updates, custom plates, and soft de
       note: '',
       isCustom: false,
       isDeleted: true,
+      userId: 'ahmet',
       updatedByName: 'Ahmet',
-      accessGroup: 'FASDAT',
     },
   ]);
 
