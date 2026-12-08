@@ -1,0 +1,170 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything unless explicitly matched below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidReadingId(id) {
+      return id is string && id.size() >= 7 && id.size() <= 40 && id.matches('^[0-9]{4}-[0-9]{2}__[A-Z0-9]{4,12}$');
+    }
+
+    function isValidReaderStatus(val) {
+      return val is string && (val == 'BEKLİYOR' || val == 'OKUNDU');
+    }
+
+    function isValidLogAction(val) {
+      return val is string && (
+        val == 'SESSION_UNLOCKED' ||
+        val == 'READER1_UPDATED' ||
+        val == 'READER2_UPDATED' ||
+        val == 'PLATE_ADDED' ||
+        val == 'PLATE_REMOVED' ||
+        val == 'NOTE_UPDATED'
+      );
+    }
+
+    // Server-side enforcement of case-insensitive 'enlog' or 'fasdat' passcodes via SHA-256 digest
+    function isAuthorizedPasscode(authHash, accessGroup) {
+      return authHash is string &&
+        authHash.size() == 64 &&
+        accessGroup is string &&
+        (
+          (authHash == 'f1e7a6de3b4e4b28834b1bf6472312fea59d0d8044248d93e237f7870ce77089' && accessGroup == 'ENLOG') ||
+          (authHash == '29a839ae0944b7784d3f99569d02bd9a3d98eeaa51f1cd718c086b726279ce82' && accessGroup == 'FASDAT')
+        );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidReading(data, workspaceId, readingId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'monthKey', 'monthLabel', 'plate',
+          'reader1', 'reader2', 'note', 'isCustom', 'isDeleted',
+          'updatedByName', 'accessGroup', 'authHash', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'monthKey', 'monthLabel', 'plate',
+          'reader1', 'reader2', 'note', 'isCustom', 'isDeleted',
+          'updatedByName', 'accessGroup', 'authHash', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == readingId &&
+        isValidReadingId(data.id) &&
+        data.workspaceId == workspaceId &&
+        workspaceId == 'enlog-2026-2027' &&
+        data.monthKey is string && data.monthKey.size() == 7 && data.monthKey.matches('^[0-9]{4}-[0-9]{2}$') &&
+        data.monthLabel is string && data.monthLabel.size() >= 4 && data.monthLabel.size() <= 32 &&
+        data.plate is string && data.plate.size() >= 4 && data.plate.size() <= 12 && data.plate.matches('^[A-Z0-9]{4,12}$') &&
+        data.id == (data.monthKey + '__' + data.plate) &&
+        isValidReaderStatus(data.reader1) &&
+        isValidReaderStatus(data.reader2) &&
+        data.note is string && data.note.size() <= 200 &&
+        data.isCustom is bool &&
+        data.isDeleted is bool &&
+        data.updatedByName is string && data.updatedByName.size() >= 2 && data.updatedByName.size() <= 80 &&
+        isAuthorizedPasscode(data.authHash, data.accessGroup) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidLogEntry(data, logId) {
+      return data.keys().hasAll([
+          'id', 'workspaceId', 'readingId', 'plate', 'monthLabel',
+          'action', 'previousValue', 'newValue', 'summary',
+          'userName', 'accessGroup', 'authHash', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'workspaceId', 'readingId', 'plate', 'monthLabel',
+          'action', 'previousValue', 'newValue', 'summary',
+          'userName', 'accessGroup', 'authHash', 'createdAt'
+        ]) &&
+        data.id == logId &&
+        isValidId(data.id) && data.id.size() <= 80 &&
+        data.workspaceId == 'enlog-2026-2027' &&
+        data.readingId is string && data.readingId.size() >= 7 && data.readingId.size() <= 40 &&
+        data.readingId.matches('^([0-9]{4}-[0-9]{2}__[A-Z0-9]{4,12}|SESSION)$') &&
+        data.plate is string && data.plate.size() >= 4 && data.plate.size() <= 12 && data.plate.matches('^[A-Z0-9]{4,12}$') &&
+        data.monthLabel is string && data.monthLabel.size() >= 4 && data.monthLabel.size() <= 32 &&
+        isValidLogAction(data.action) &&
+        data.previousValue is string && data.previousValue.size() <= 200 &&
+        data.newValue is string && data.newValue.size() <= 200 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200 &&
+        data.userName is string && data.userName.size() >= 2 && data.userName.size() <= 80 &&
+        isAuthorizedPasscode(data.authHash, data.accessGroup) &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    // --- Collections ---
+
+    // Real-time Datalogger Readings
+    match /workspaces/{workspaceId}/readings/{readingId} {
+      allow get: if isValidId(workspaceId) &&
+        workspaceId == 'enlog-2026-2027' &&
+        isValidReadingId(readingId);
+
+      allow list: if isValidId(workspaceId) &&
+        workspaceId == 'enlog-2026-2027' &&
+        resource.data.workspaceId == workspaceId;
+
+      allow create: if isValidId(workspaceId) &&
+        workspaceId == 'enlog-2026-2027' &&
+        isValidReadingId(readingId) &&
+        isValidReading(incoming(), workspaceId, readingId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isValidId(workspaceId) &&
+        workspaceId == 'enlog-2026-2027' &&
+        isValidReadingId(readingId) &&
+        isValidReading(incoming(), workspaceId, readingId) &&
+        incoming().id == existing().id &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().monthKey == existing().monthKey &&
+        incoming().monthLabel == existing().monthLabel &&
+        incoming().plate == existing().plate &&
+        incoming().isCustom == existing().isCustom &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['reader1', 'updatedByName', 'accessGroup', 'authHash', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['reader2', 'updatedByName', 'accessGroup', 'authHash', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedByName', 'accessGroup', 'authHash', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isDeleted', 'updatedByName', 'accessGroup', 'authHash', 'updatedAt'])
+        );
+
+      allow delete: if false;
+    }
+
+    // Dedicated Immutable Audit Log Collection on Firebase
+    match /logs/{logId} {
+      allow get: if isValidId(logId) &&
+        resource.data.workspaceId == 'enlog-2026-2027';
+
+      allow list: if resource.data.workspaceId == 'enlog-2026-2027';
+
+      allow create: if isValidId(logId) &&
+        isValidLogEntry(incoming(), logId) &&
+        (
+          incoming().action == 'SESSION_UNLOCKED' ||
+          existsAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)/readings/$(incoming().readingId))
+        );
+
+      allow update, delete: if false;
+    }
+  }
+}

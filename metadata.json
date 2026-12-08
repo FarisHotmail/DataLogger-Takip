@@ -1,0 +1,6 @@
+{
+  "name": "ENLOG | Datalogger Takip",
+  "description": "ENLOG araç datalogger aylık okuma takip ve gerçek zamanlı Firebase senkronizasyon uygulaması.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
