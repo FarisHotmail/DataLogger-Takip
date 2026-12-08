@@ -19,22 +19,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Depoyu indir
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Node.js kur
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: '20'
-          cache: 'npm'
+          node-version: '24'
+          package-manager-cache: false
 
       - name: Bağımlılıkları yükle
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --legacy-peer-deps
+          else
+            npm install --legacy-peer-deps --no-audit --no-fund
+          fi
 
       - name: Uygulamayı derle
         run: npm run build
 
       - name: GitHub Pages paketini yükle
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: './dist'
 
@@ -47,4 +52,4 @@ jobs:
     steps:
       - name: GitHub Pages ortamına yayınla
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
