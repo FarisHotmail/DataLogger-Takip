@@ -146,24 +146,24 @@ export function ActivityFeedView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                <th scope="col" className="py-2.5 px-4 whitespace-nowrap">Tarih / Saat</th>
-                <th scope="col" className="py-2.5 px-4 whitespace-nowrap">Kullanıcı</th>
-                <th scope="col" className="py-2.5 px-4 whitespace-nowrap">Plaka / Ay</th>
-                <th scope="col" className="py-2.5 px-4 whitespace-nowrap">İşlem ve Değişiklik</th>
+                <th scope="col" className="py-2 px-4 whitespace-nowrap">Tarih / Saat</th>
+                <th scope="col" className="py-2 px-4 whitespace-nowrap">Kullanıcı</th>
+                <th scope="col" className="py-2 px-4 whitespace-nowrap">Plaka / Ay</th>
+                <th scope="col" className="py-2 px-4 whitespace-nowrap">İşlem ve Değişiklik</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm">
               {filteredLogs.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                  <td className="py-3 px-4 font-mono-tabular text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap align-top">
+                  <td className="py-2 px-4 font-mono-tabular text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap align-top">
                     {formatDateTime(item.createdAtIso)}
                   </td>
-                  <td className="py-3 px-4 whitespace-nowrap align-top">
+                  <td className="py-2 px-4 whitespace-nowrap align-top">
                     <span className="font-medium text-slate-900 dark:text-slate-100">
                       {item.userName}
                     </span>
                   </td>
-                  <td className="py-3 px-4 whitespace-nowrap align-top">
+                  <td className="py-2 px-4 whitespace-nowrap align-top">
                     <span className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100">
                       {item.plate}
                     </span>
@@ -171,7 +171,7 @@ export function ActivityFeedView({
                       {item.monthLabel}
                     </span>
                   </td>
-                  <td className="py-3 px-4 align-top space-y-0.5">
+                  <td className="py-2 px-4 align-top space-y-0.5">
                     <p className="font-medium text-slate-800 dark:text-slate-200">
                       {ACTION_LABELS[item.action] ?? item.action}
                     </p>

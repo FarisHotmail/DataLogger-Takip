@@ -33,7 +33,7 @@ function ReaderToggleButton({
       disabled={disabled}
       aria-label={`${plate} ${monthLabel} ${label} durumu: ${status}. Değiştirmek için tıklayın`}
       aria-pressed={isDone}
-      className={`inline-flex items-center justify-center gap-1.5 min-w-[116px] min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-60 ${
+      className={`inline-flex items-center justify-center gap-1.5 min-w-[112px] min-h-[30px] px-2.5 py-1 text-xs font-semibold rounded-md border transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:opacity-60 ${
         isDone
           ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/60 dark:border-emerald-800/70 dark:text-emerald-300 dark:hover:bg-emerald-900/60'
           : 'bg-amber-50/80 border-amber-200 text-amber-900 hover:bg-amber-100 dark:bg-amber-950/40 dark:border-amber-800/60 dark:text-amber-300 dark:hover:bg-amber-900/50'
@@ -110,22 +110,22 @@ export function TrackerTable({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
-              <th scope="col" className="py-3 px-4 whitespace-nowrap">
+              <th scope="col" className="py-2 px-4 whitespace-nowrap">
                 Ay
               </th>
-              <th scope="col" className="py-3 px-4 whitespace-nowrap">
+              <th scope="col" className="py-2 px-4 whitespace-nowrap">
                 Plaka
               </th>
-              <th scope="col" className="py-3 px-4 whitespace-nowrap text-center">
+              <th scope="col" className="py-2 px-4 whitespace-nowrap text-center">
                 1. Okuyucu
               </th>
-              <th scope="col" className="py-3 px-4 whitespace-nowrap text-center">
+              <th scope="col" className="py-2 px-4 whitespace-nowrap text-center">
                 2. Okuyucu
               </th>
-              <th scope="col" className="py-3 px-4 whitespace-nowrap">
+              <th scope="col" className="py-2 px-4 whitespace-nowrap">
                 Aylık Sonuç
               </th>
-              <th scope="col" className="py-3 px-4 whitespace-nowrap text-right">
+              <th scope="col" className="py-2 px-4 whitespace-nowrap text-right">
                 Not / İşlem
               </th>
             </tr>
@@ -139,10 +139,10 @@ export function TrackerTable({
                   data-testid={`row-${row.id}`}
                   className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
                 >
-                  <td className="py-2.5 px-4 text-slate-700 dark:text-slate-300 whitespace-nowrap font-medium">
+                  <td className="py-1.5 px-4 text-slate-700 dark:text-slate-300 whitespace-nowrap font-medium">
                     {row.monthLabel}
                   </td>
-                  <td className="py-2.5 px-4 whitespace-nowrap">
+                  <td className="py-1.5 px-4 whitespace-nowrap">
                     <span className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100 tracking-wide">
                       {row.plate}
                     </span>
@@ -152,7 +152,7 @@ export function TrackerTable({
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 px-4 text-center">
+                  <td className="py-1.5 px-4 text-center">
                     <ReaderToggleButton
                       status={row.reader1}
                       label="1. Okuyucu"
@@ -162,7 +162,7 @@ export function TrackerTable({
                       onClick={() => onToggleReader(row, 1)}
                     />
                   </td>
-                  <td className="py-2.5 px-4 text-center">
+                  <td className="py-1.5 px-4 text-center">
                     <ReaderToggleButton
                       status={row.reader2}
                       label="2. Okuyucu"
@@ -172,16 +172,16 @@ export function TrackerTable({
                       onClick={() => onToggleReader(row, 2)}
                     />
                   </td>
-                  <td className="py-2.5 px-4 whitespace-nowrap">
+                  <td className="py-1.5 px-4 whitespace-nowrap">
                     <ResultIndicator result={row.result} />
                   </td>
-                  <td className="py-2.5 px-4 whitespace-nowrap text-right">
+                  <td className="py-1.5 px-4 whitespace-nowrap text-right">
                     <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => onOpenNote(row)}
                         aria-label={`${row.plate} ${row.monthLabel} için not ekle veya düzenle`}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border transition-colors ${
                           row.note
                             ? 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
                             : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'

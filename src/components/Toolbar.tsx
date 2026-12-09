@@ -77,7 +77,7 @@ export function Toolbar({
   }, [exportMenuOpen]);
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-1.5">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
@@ -178,7 +178,7 @@ export function Toolbar({
       </div>
 
       {showTableControls && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1.5 space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
             <div className="md:col-span-5 relative">
               <label htmlFor="plate-search" className="sr-only">
