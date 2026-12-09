@@ -145,14 +145,14 @@ export function ActivityFeedView({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
+              <tr className="border-b border-slate-500 dark:border-slate-600 bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
                 <th scope="col" className="py-2 px-4 whitespace-nowrap">Tarih / Saat</th>
                 <th scope="col" className="py-2 px-4 whitespace-nowrap">Kullanıcı</th>
                 <th scope="col" className="py-2 px-4 whitespace-nowrap">Plaka / Ay</th>
                 <th scope="col" className="py-2 px-4 whitespace-nowrap">İşlem ve Değişiklik</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm">
+            <tbody className="divide-y divide-slate-500 dark:divide-slate-600 text-xs sm:text-sm">
               {filteredLogs.map((item) => (
                 <tr key={item.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
                   <td className="py-2 px-4 font-mono-tabular text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap align-top">

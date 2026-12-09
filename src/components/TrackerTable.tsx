@@ -109,7 +109,7 @@ export function TrackerTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
+            <tr className="border-b border-slate-500 dark:border-slate-600 bg-slate-50 dark:bg-slate-950/60 text-xs font-semibold text-slate-600 dark:text-slate-400">
               <th scope="col" className="py-2 px-4 whitespace-nowrap">
                 Ay
               </th>
@@ -130,7 +130,7 @@ export function TrackerTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
+          <tbody className="divide-y divide-slate-500 dark:divide-slate-600 text-sm">
             {rows.map((row) => {
               const isBusy = busyRowId === row.id;
               return (

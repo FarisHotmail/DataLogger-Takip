@@ -62,7 +62,7 @@ export function TopBar({
 
         <nav
           aria-label="Ana gezinme"
-          className="hidden md:flex items-center gap-6"
+          className="hidden md:flex items-center gap-6 h-full"
         >
           {navItems.map((item) => {
             const isActive = activeTab === item.id;
@@ -71,7 +71,7 @@ export function TopBar({
                 key={item.id}
                 type="button"
                 onClick={() => onTabChange(item.id)}
-                className={`relative py-3 text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-sm ${
+                className={`relative h-full inline-flex items-center text-sm font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 rounded-sm ${
                   isActive
                     ? 'text-slate-900 dark:text-slate-100'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'

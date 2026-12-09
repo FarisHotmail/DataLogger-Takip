@@ -540,8 +540,6 @@ export default function App() {
           filters={filters}
           onFiltersChange={setFilters}
           onResetFilters={() => setFilters(DEFAULT_FILTERS)}
-          filteredCount={filteredRows.length}
-          totalCount={allRows.length}
           isDark={isDark}
           onToggleTheme={() => setIsDark((prev) => !prev)}
           onOpenAddPlate={handleOpenAddPlate}

@@ -7,8 +7,6 @@ interface ToolbarProps {
   filters: FilterState;
   onFiltersChange: (next: FilterState) => void;
   onResetFilters: () => void;
-  filteredCount: number;
-  totalCount: number;
   isDark: boolean;
   onToggleTheme: () => void;
   onOpenAddPlate: () => void;
@@ -38,8 +36,6 @@ export function Toolbar({
   filters,
   onFiltersChange,
   onResetFilters,
-  filteredCount,
-  totalCount,
   isDark,
   onToggleTheme,
   onOpenAddPlate,
@@ -78,7 +74,7 @@ export function Toolbar({
 
   return (
     <section className="space-y-1.5">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1.5">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
             <span className="font-semibold text-slate-900 dark:text-slate-100">
@@ -178,86 +174,83 @@ export function Toolbar({
       </div>
 
       {showTableControls && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1.5 space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
-            <div className="md:col-span-5 relative">
-              <label htmlFor="plate-search" className="sr-only">
-                Plaka, ay veya not ara
-              </label>
-              <Search
-                className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                id="plate-search"
-                type="text"
-                value={filters.search}
-                onChange={(e) =>
-                  onFiltersChange({ ...filters, search: e.target.value })
-                }
-                placeholder="Plaka, ay veya not ara (örn: 35BHF355)..."
-                className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
-            </div>
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-1.5">
+          <div className="flex flex-col lg:flex-row lg:items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
+              <div className="relative flex-1 min-w-[200px]">
+                <label htmlFor="plate-search" className="sr-only">
+                  Plaka, ay veya not ara
+                </label>
+                <Search
+                  className="w-4 h-4 text-slate-400 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="plate-search"
+                  type="text"
+                  value={filters.search}
+                  onChange={(e) =>
+                    onFiltersChange({ ...filters, search: e.target.value })
+                  }
+                  placeholder="Plaka, ay veya not ara (örn: 35BHF355)..."
+                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
 
-            <div className="md:col-span-3">
-              <label htmlFor="month-select" className="sr-only">
-                Ay filtrele
-              </label>
-              <select
-                id="month-select"
-                value={filters.monthKey}
-                onChange={(e) =>
-                  onFiltersChange({ ...filters, monthKey: e.target.value })
-                }
-                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-              >
-                <option value="ALL">Tüm Aylar (12 Ay)</option>
-                {MONTHS.map((m) => (
-                  <option key={m.key} value={m.key}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+              <div className="w-full sm:w-44 shrink-0">
+                <label htmlFor="month-select" className="sr-only">
+                  Ay filtrele
+                </label>
+                <select
+                  id="month-select"
+                  value={filters.monthKey}
+                  onChange={(e) =>
+                    onFiltersChange({ ...filters, monthKey: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                >
+                  <option value="ALL">Tüm Aylar (12 Ay)</option>
+                  {MONTHS.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="md:col-span-4 flex items-center justify-between md:justify-end gap-2">
-              <span className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                Gösterilen: <strong className="text-slate-800 dark:text-slate-200">{filteredCount}</strong> / {totalCount}
-              </span>
               {hasActiveFilter && (
                 <button
                   type="button"
                   onClick={onResetFilters}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Filtreyi Temizle</span>
                 </button>
               )}
             </div>
-          </div>
 
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-lg max-w-full w-full sm:w-fit">
-            {RESULT_OPTIONS.map((opt) => {
-              const active = filters.resultFilter === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() =>
-                    onFiltersChange({ ...filters, resultFilter: opt.value })
-                  }
-                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-lg max-w-full w-full sm:w-fit sm:self-end lg:self-auto lg:ml-auto shrink-0">
+              {RESULT_OPTIONS.map((opt) => {
+                const active = filters.resultFilter === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() =>
+                      onFiltersChange({ ...filters, resultFilter: opt.value })
+                    }
+                    className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
