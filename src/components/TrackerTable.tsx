@@ -1,6 +1,6 @@
-import { CheckCircle2, Clock, FileText, Trash2, AlertTriangle } from 'lucide-react';
 import type { MonthlyResult, ReaderStatus, ReadingRow } from '../types/datalogger';
 import { computeReaderColumnCounts } from '../utils/trackerLogic';
+import { AppIcon } from './AppIcon';
 
 interface TrackerTableProps {
   rows: ReadingRow[];
@@ -42,9 +42,9 @@ function ReaderToggleButton({
       }`}
     >
       {isDone ? (
-        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <AppIcon name="checkCircle" />
       ) : (
-        <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <AppIcon name="clock" />
       )}
       <span>{status}</span>
     </button>
@@ -55,7 +55,7 @@ function ResultIndicator({ result }: { result: MonthlyResult }) {
   if (result === 'TAMAMLANDI') {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-400 whitespace-nowrap">
-        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <AppIcon name="checkCircle" />
         <span>TAMAMLANDI</span>
       </span>
     );
@@ -63,14 +63,14 @@ function ResultIndicator({ result }: { result: MonthlyResult }) {
   if (result === '1 OKUMA EKSİK') {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 dark:text-amber-400 whitespace-nowrap">
-        <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <AppIcon name="alertTriangle" />
         <span>1 OKUMA EKSİK</span>
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-800 dark:text-rose-400 whitespace-nowrap">
-      <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <AppIcon name="clock" />
       <span>OKUMA BEKLİYOR</span>
     </span>
   );
@@ -152,11 +152,17 @@ export function TrackerTable({
           <tbody className="divide-y divide-slate-500 dark:divide-slate-600 text-sm">
             {rows.map((row) => {
               const isBusy = busyRowId === row.id;
+              const hasNote = row.note.trim().length > 0;
               return (
                 <tr
                   key={row.id}
                   data-testid={`row-${row.id}`}
-                  className="hover:bg-slate-300/50 dark:hover:bg-slate-800/40 transition-colors"
+                  data-has-note={hasNote ? 'true' : 'false'}
+                  className={
+                    hasNote
+                      ? 'bg-[#FCA35A]/35 hover:bg-[#FCA35A]/45 dark:bg-[#FCA35A]/15 dark:hover:bg-[#FCA35A]/25 transition-colors'
+                      : 'hover:bg-slate-300/50 dark:hover:bg-slate-800/40 transition-colors'
+                  }
                 >
                   <td className="py-1.5 px-4 text-slate-800 dark:text-slate-300 whitespace-nowrap font-medium">
                     {row.monthLabel}
@@ -165,8 +171,8 @@ export function TrackerTable({
                     <span className="font-mono-tabular font-semibold text-slate-900 dark:text-slate-100 tracking-wide">
                       {row.plate}
                     </span>
-                    {row.note && (
-                      <span className="block text-xs text-slate-700 dark:text-slate-400 max-w-[200px] truncate mt-0.5">
+                    {hasNote && (
+                      <span className="block text-xs text-slate-800 dark:text-slate-300 max-w-[200px] truncate mt-0.5">
                         {row.note}
                       </span>
                     )}
@@ -201,13 +207,13 @@ export function TrackerTable({
                         onClick={() => onOpenNote(row)}
                         aria-label={`${row.plate} ${row.monthLabel} için not ekle veya düzenle`}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border transition-colors ${
-                          row.note
+                          hasNote
                             ? 'border-sky-700/50 bg-sky-800/15 text-sky-900 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300'
                             : 'border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-transparent text-slate-800 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-800'
                         }`}
                       >
-                        <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{row.note ? 'Notu Düzenle' : 'Not'}</span>
+                        <AppIcon name="note" />
+                        <span>{hasNote ? 'Notu Düzenle' : 'Not'}</span>
                       </button>
 
                       {canDeleteVehicles && (
@@ -216,9 +222,9 @@ export function TrackerTable({
                           onClick={() => onOpenDeleteVehicle(row)}
                           disabled={isBusy}
                           aria-label={`${row.plate} ${row.monthLabel} aracını sil`}
-                          className="inline-flex items-center justify-center p-1.5 rounded-md border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-transparent text-rose-700 dark:text-rose-400 hover:bg-rose-200/70 dark:hover:bg-rose-950/50 transition-colors disabled:opacity-50"
+                          className="inline-flex items-center justify-center p-1.5 text-xs rounded-md border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-transparent text-rose-700 dark:text-rose-400 hover:bg-rose-200/70 dark:hover:bg-rose-950/50 transition-colors disabled:opacity-50"
                         >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <AppIcon name="trash" />
                         </button>
                       )}
                     </div>

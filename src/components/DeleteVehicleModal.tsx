@@ -1,10 +1,10 @@
-import { Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { ReadingRow } from '../types/datalogger';
 import {
   collectVehicleDeleteTargets,
   getUniqueActivePlates,
 } from '../utils/trackerLogic';
+import { AppIcon } from './AppIcon';
 
 interface DeleteVehicleModalProps {
   isOpen: boolean;
@@ -91,10 +91,9 @@ export function DeleteVehicleModal({
       <div className="w-full max-w-md bg-slate-200 dark:bg-slate-900 border border-slate-400/80 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-400/80 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Trash2
-              className="w-4 h-4 text-rose-800 dark:text-rose-400"
-              aria-hidden="true"
-            />
+            <span className="inline-flex text-rose-800 dark:text-rose-400 text-base">
+              <AppIcon name="trash" />
+            </span>
             <h2
               id="delete-vehicle-title"
               className="text-base font-semibold text-slate-900 dark:text-slate-100"
@@ -106,9 +105,9 @@ export function DeleteVehicleModal({
             type="button"
             onClick={onClose}
             aria-label="Kapat"
-            className="p-1.5 rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 text-base rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <AppIcon name="close" />
           </button>
         </div>
 

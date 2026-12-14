@@ -1,6 +1,6 @@
-import { Shield, User, Users } from 'lucide-react';
 import type { RegisteredUserSummary } from '../types/datalogger';
 import { getUserPermissionLabel } from '../utils/authLogic';
+import { AppIcon } from './AppIcon';
 
 interface RegisteredUsersViewProps {
   users: RegisteredUserSummary[];
@@ -18,10 +18,9 @@ export function RegisteredUsersView({
     >
       <div className="px-5 py-4 border-b border-slate-400/80 dark:border-slate-800 flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <Users
-            className="w-4 h-4 text-slate-700 dark:text-slate-400 shrink-0"
-            aria-hidden="true"
-          />
+          <span className="inline-flex text-slate-700 dark:text-slate-400 text-base shrink-0">
+            <AppIcon name="users" />
+          </span>
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               Kayıtlı Kullanıcılar
@@ -61,15 +60,13 @@ export function RegisteredUsersView({
                     <td className="py-2 px-4 whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
                         {isAdmin ? (
-                          <Shield
-                            className="w-3.5 h-3.5 text-sky-800 dark:text-sky-400 shrink-0"
-                            aria-hidden="true"
-                          />
+                          <span className="inline-flex text-sky-800 dark:text-sky-400 shrink-0">
+                            <AppIcon name="shield" />
+                          </span>
                         ) : (
-                          <User
-                            className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400 shrink-0"
-                            aria-hidden="true"
-                          />
+                          <span className="inline-flex text-slate-600 dark:text-slate-400 shrink-0">
+                            <AppIcon name="user" />
+                          </span>
                         )}
                         <span className="font-semibold text-slate-900 dark:text-slate-100">
                           {user.username}

@@ -1,7 +1,8 @@
-import { ChevronDown, Download, Moon, Plus, RotateCcw, Search, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { MONTHS } from '../data/seedData';
 import type { ExportFormat, FilterState, MonthlyResult } from '../types/datalogger';
+import { ICON_PACKS, type IconPackId } from '../utils/iconRegistry';
+import { AppIcon, useIconPack } from './AppIcon';
 
 interface ToolbarProps {
   filters: FilterState;
@@ -51,6 +52,7 @@ export function Toolbar({
 }: ToolbarProps) {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const { iconPack, isSwitchingPack, setIconPack } = useIconPack();
 
   const hasActiveFilter =
     filters.search.trim() !== '' ||
@@ -105,6 +107,31 @@ export function Toolbar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/70 dark:bg-slate-800 text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0">
+            <AppIcon name="palette" />
+            <label htmlFor="icon-pack-select" className="sr-only">
+              İkon Paketi
+            </label>
+            <select
+              id="icon-pack-select"
+              aria-label="İkon Paketi"
+              value={iconPack}
+              disabled={isSwitchingPack}
+              onChange={(e) => void setIconPack(e.target.value as IconPackId)}
+              className="bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer disabled:opacity-60"
+            >
+              {ICON_PACKS.map((pack) => (
+                <option
+                  key={pack.id}
+                  value={pack.id}
+                  className="bg-slate-200 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                >
+                  {pack.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <button
             type="button"
             onClick={onToggleTheme}
@@ -113,12 +140,14 @@ export function Toolbar({
           >
             {isDark ? (
               <>
-                <Sun className="w-4 h-4 text-amber-400" aria-hidden="true" />
+                <span className="inline-flex text-amber-400">
+                  <AppIcon name="sun" />
+                </span>
                 <span>Aydınlık Mod</span>
               </>
             ) : (
               <>
-                <Moon className="w-4 h-4 text-slate-700" aria-hidden="true" />
+                <AppIcon name="moon" />
                 <span>Karanlık Mod</span>
               </>
             )}
@@ -129,7 +158,7 @@ export function Toolbar({
             onClick={onOpenAddPlate}
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/70 dark:bg-slate-800 text-slate-900 dark:text-slate-100 hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
           >
-            <Plus className="w-4 h-4" aria-hidden="true" />
+            <AppIcon name="plus" />
             <span>Yeni Plaka Ekle</span>
           </button>
 
@@ -139,7 +168,7 @@ export function Toolbar({
               onClick={onOpenDeleteVehicle}
               className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg border border-rose-500/70 dark:border-rose-800/80 bg-rose-100/70 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 hover:bg-rose-200/70 dark:hover:bg-rose-900/60 transition-colors whitespace-nowrap shrink-0"
             >
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              <AppIcon name="trash" />
               <span>Araç Sil</span>
             </button>
           )}
@@ -152,9 +181,9 @@ export function Toolbar({
               aria-expanded={exportMenuOpen}
               className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg bg-sky-800 text-slate-100 hover:bg-sky-900 dark:bg-sky-700 dark:text-slate-100 dark:hover:bg-sky-600 transition-colors whitespace-nowrap shrink-0"
             >
-              <Download className="w-4 h-4" aria-hidden="true" />
+              <AppIcon name="download" />
               <span>Verileri İndir</span>
-              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+              <AppIcon name="chevronDown" />
             </button>
 
             {exportMenuOpen && (
@@ -196,10 +225,9 @@ export function Toolbar({
                 <label htmlFor="plate-search" className="sr-only">
                   Plaka, ay veya not ara
                 </label>
-                <Search
-                  className="w-4 h-4 text-slate-600 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                  aria-hidden="true"
-                />
+                <span className="inline-flex text-slate-600 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-sm">
+                  <AppIcon name="search" />
+                </span>
                 <input
                   id="plate-search"
                   type="text"
@@ -208,7 +236,7 @@ export function Toolbar({
                     onFiltersChange({ ...filters, search: e.target.value })
                   }
                   placeholder="Plaka, ay veya not ara (örn: 35BHF355)..."
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700"
+                  className="w-full pl-8 pr-3 py-2 text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700"
                 />
               </div>
 
@@ -239,7 +267,7 @@ export function Toolbar({
                   onClick={onResetFilters}
                   className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-medium rounded-md text-slate-700 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <AppIcon name="reset" />
                   <span>Filtreyi Temizle</span>
                 </button>
               )}

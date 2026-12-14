@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, [data-theme="dark"], [data-theme="dark"] *));
 
 @theme {
   --text-xs: 0.525rem;
@@ -32,10 +32,27 @@
 @layer base {
   :root {
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    color-scheme: light;
+  }
+
+  :root[data-theme="dark"],
+  :root.dark {
+    color-scheme: dark;
   }
 
   body {
     font-size: 0.7rem;
+  }
+
+  iconify-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1em;
+    height: 1em;
+    color: currentColor;
+    vertical-align: middle;
+    flex-shrink: 0;
   }
 
   .font-mono-tabular {

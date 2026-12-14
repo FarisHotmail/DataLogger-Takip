@@ -1,7 +1,7 @@
-import { X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { ReadingRow } from '../types/datalogger';
 import { NOTE_MAX_LENGTH, validateNote } from '../utils/trackerLogic';
+import { AppIcon } from './AppIcon';
 
 interface NoteModalProps {
   row: ReadingRow | null;
@@ -69,9 +69,9 @@ export function NoteModal({ row, onClose, onSave }: NoteModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Kapat"
-            className="p-1.5 rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 text-base rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <AppIcon name="close" />
           </button>
         </div>
 

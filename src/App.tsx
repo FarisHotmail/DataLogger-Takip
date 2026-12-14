@@ -95,7 +95,10 @@ export default function App() {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [isDark, setIsDark] = useState<boolean>(() => {
     if (typeof document === 'undefined') return false;
-    return document.documentElement.classList.contains('dark');
+    return (
+      document.documentElement.getAttribute('data-theme') === 'dark' ||
+      document.documentElement.classList.contains('dark')
+    );
   });
 
   // User authentication session
@@ -127,11 +130,13 @@ export default function App() {
   const [deleteTargetRow, setDeleteTargetRow] = useState<ReadingRow | null>(null);
   const [noteEditingRow, setNoteEditingRow] = useState<ReadingRow | null>(null);
 
-  // Sync theme to documentElement
+  // Sync theme to documentElement (data-theme + dark class)
   useEffect(() => {
+    const theme = isDark ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.classList.toggle('dark', isDark);
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
     } catch {
       // Ignore storage errors
     }

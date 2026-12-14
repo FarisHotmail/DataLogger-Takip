@@ -1,5 +1,5 @@
-import { ArrowRight } from 'lucide-react';
 import type { MonthSummary } from '../types/datalogger';
+import { AppIcon } from './AppIcon';
 
 interface MonthlySummaryViewProps {
   summaries: MonthSummary[];
@@ -86,7 +86,7 @@ export function MonthlySummaryView({
                       className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-transparent text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-800 transition-colors"
                     >
                       <span>Tabloyu Aç</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      <AppIcon name="arrowRight" />
                     </button>
                   </td>
                 </tr>

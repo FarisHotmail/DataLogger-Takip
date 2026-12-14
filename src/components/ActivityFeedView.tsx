@@ -1,7 +1,7 @@
-import { History, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { AccessSession, ActivityAction, ActivityItem } from '../types/datalogger';
 import { canViewActivityLogs, INITIAL_USERS } from '../utils/authLogic';
+import { AppIcon } from './AppIcon';
 
 interface ActivityFeedViewProps {
   activities: ActivityItem[];
@@ -71,7 +71,9 @@ export function ActivityFeedView({
       <div className="px-5 py-4 border-b border-slate-400/80 dark:border-slate-800 space-y-3">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-slate-700 dark:text-slate-400" aria-hidden="true" />
+            <span className="inline-flex text-slate-700 dark:text-slate-400 text-base">
+              <AppIcon name="history" />
+            </span>
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
               İşlem Logları
             </h2>
@@ -86,17 +88,16 @@ export function ActivityFeedView({
             <label htmlFor="log-search" className="sr-only">
               Kullanıcı, plaka veya işlem ara
             </label>
-            <Search
-              className="w-4 h-4 text-slate-600 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
+            <span className="inline-flex text-slate-600 dark:text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none text-sm">
+              <AppIcon name="search" />
+            </span>
             <input
               id="log-search"
               type="text"
               value={logSearch}
               onChange={(e) => setLogSearch(e.target.value)}
               placeholder="Kullanıcı adı, plaka veya işlem ara..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700"
+              className="w-full pl-8 pr-3 py-1.5 text-xs sm:text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700"
             />
           </div>
 

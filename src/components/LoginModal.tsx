@@ -1,7 +1,7 @@
-import { Eye, EyeOff, LogIn, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { authenticateUserWithFirestore } from '../services/firestoreService';
 import type { AccessSession } from '../types/datalogger';
+import { AppIcon } from './AppIcon';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -59,7 +59,9 @@ export function LoginModal({
       <div className="w-full max-w-md bg-slate-200 dark:bg-slate-900 border border-slate-400/80 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-400/80 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <LogIn className="w-4 h-4 text-sky-800 dark:text-sky-400" aria-hidden="true" />
+            <span className="inline-flex text-sky-800 dark:text-sky-400 text-base">
+              <AppIcon name="login" />
+            </span>
             <h2
               id="login-modal-title"
               className="text-base font-semibold text-slate-900 dark:text-slate-100"
@@ -71,9 +73,9 @@ export function LoginModal({
             type="button"
             onClick={onClose}
             aria-label="Kapat"
-            className="p-1.5 rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 text-base rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <AppIcon name="close" />
           </button>
         </div>
 
@@ -130,12 +132,12 @@ export function LoginModal({
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-sm text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               >
                 {showPassword ? (
-                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  <AppIcon name="eyeOff" />
                 ) : (
-                  <Eye className="w-4 h-4" aria-hidden="true" />
+                  <AppIcon name="eye" />
                 )}
               </button>
             </div>

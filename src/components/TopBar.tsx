@@ -1,7 +1,7 @@
-import { ChevronDown, KeyRound, LogIn, LogOut, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { AccessSession, AppViewTab } from '../types/datalogger';
 import { canViewActivityLogs } from '../utils/authLogic';
+import { AppIcon } from './AppIcon';
 
 interface TopBarProps {
   activeTab: AppViewTab;
@@ -100,9 +100,9 @@ export function TopBar({
                 aria-expanded={menuOpen}
                 className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
               >
-                <User className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <AppIcon name="user" />
                 <span className="max-w-[96px] sm:max-w-[140px] truncate">{session.username}</span>
-                <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <AppIcon name="chevronDown" />
               </button>
 
               {menuOpen && (
@@ -120,7 +120,7 @@ export function TopBar({
                     }}
                     className="w-full px-3.5 py-2 text-left text-xs sm:text-sm text-slate-800 dark:text-slate-200 hover:bg-slate-300/70 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors"
                   >
-                    <KeyRound className="w-4 h-4 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+                    <AppIcon name="key" />
                     <span>Şifre Değiştir</span>
                   </button>
                   <button
@@ -132,7 +132,7 @@ export function TopBar({
                     }}
                     className="w-full px-3.5 py-2 text-left text-xs sm:text-sm text-rose-700 dark:text-rose-400 hover:bg-rose-200/60 dark:hover:bg-rose-950/50 flex items-center gap-2 transition-colors"
                   >
-                    <LogOut className="w-4 h-4" aria-hidden="true" />
+                    <AppIcon name="logout" />
                     <span>Çıkış Yap</span>
                   </button>
                 </div>
@@ -144,7 +144,7 @@ export function TopBar({
               onClick={onOpenLogin}
               className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg bg-slate-800 text-slate-100 dark:bg-sky-700 dark:text-slate-100 hover:bg-slate-900 dark:hover:bg-sky-600 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-700"
             >
-              <LogIn className="w-4 h-4" aria-hidden="true" />
+              <AppIcon name="login" />
               <span>Giriş Yap</span>
             </button>
           )}
