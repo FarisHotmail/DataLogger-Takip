@@ -13,6 +13,12 @@ export interface UserAccountDoc {
   updatedAt?: unknown;
 }
 
+export interface RegisteredUserSummary {
+  id: string;
+  username: string;
+  role: UserRole;
+}
+
 export interface AccessSession {
   userId: string;
   username: string;
@@ -120,6 +126,6 @@ export interface MonthSummary {
   completionRate: number;
 }
 
-export type AppViewTab = 'table' | 'summary' | 'activity';
+export type AppViewTab = 'table' | 'summary' | 'users' | 'activity';
 
 export type ExportFormat = 'txt' | 'csv' | 'json' | 'xls' | 'xlsx';

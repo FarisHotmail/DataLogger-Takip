@@ -59,6 +59,12 @@ service cloud.firestore {
         get(/databases/$(database)/documents/users/$(userId)).data.username == userName;
     }
 
+    function isAdminUser(userId, userName, authHash) {
+      return isAuthorizedUser(userId, userName, authHash) &&
+        (userId == 'faris' || userId == 'ibrahim') &&
+        get(/databases/$(database)/documents/users/$(userId)).data.role == 'admin';
+    }
+
     // --- Validation Blueprints ---
     function isValidUserDoc(data, userId) {
       return data.keys().hasAll(['id', 'username', 'passwordHash', 'role', 'createdAt', 'updatedAt']) &&
@@ -81,7 +87,7 @@ service cloud.firestore {
           (userId == 'salim' && data.username == 'salim' && data.role == 'user' && data.passwordHash == '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b') ||
           (userId == 'emre' && data.username == 'emre' && data.role == 'user' && data.passwordHash == '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b') ||
           (userId == 'yucel' && data.username == 'yücel' && data.role == 'user' && data.passwordHash == '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b') ||
-          (userId == 'ibrahim' && data.username == 'ibrahim' && data.role == 'user' && data.passwordHash == '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b')
+          (userId == 'ibrahim' && data.username == 'ibrahim' && data.role == 'admin' && data.passwordHash == '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b')
         );
     }
 
@@ -156,9 +162,19 @@ service cloud.firestore {
         isValidUserDoc(incoming(), userId) &&
         incoming().id == existing().id &&
         incoming().username == existing().username &&
-        incoming().role == existing().role &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'updatedAt']);
+        (
+          (
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'updatedAt'])
+          ) ||
+          (
+            userId == 'ibrahim' &&
+            incoming().role == 'admin' &&
+            incoming().passwordHash == existing().passwordHash &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
+          )
+        );
 
       allow delete: if false;
     }
@@ -177,7 +193,8 @@ service cloud.firestore {
         workspaceId == 'enlog-2026-2027' &&
         isValidReadingId(readingId) &&
         isValidReading(incoming(), workspaceId, readingId) &&
-        incoming().createdAt == request.time;
+        incoming().createdAt == request.time &&
+        (incoming().isDeleted == false || isAdminUser(incoming().userId, incoming().updatedByName, incoming().authHash));
 
       allow update: if isValidId(workspaceId) &&
         workspaceId == 'enlog-2026-2027' &&
@@ -194,7 +211,10 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['reader1', 'userId', 'updatedByName', 'authHash', 'updatedAt', 'accessGroup']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['reader2', 'userId', 'updatedByName', 'authHash', 'updatedAt', 'accessGroup']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['note', 'userId', 'updatedByName', 'authHash', 'updatedAt', 'accessGroup']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['isDeleted', 'userId', 'updatedByName', 'authHash', 'updatedAt', 'accessGroup'])
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isDeleted', 'userId', 'updatedByName', 'authHash', 'updatedAt', 'accessGroup']) &&
+            (incoming().isDeleted == false || isAdminUser(incoming().userId, incoming().updatedByName, incoming().authHash))
+          )
         );
 
       allow delete: if false;

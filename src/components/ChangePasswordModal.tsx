@@ -80,10 +80,10 @@ export function ChangePasswordModal({
       aria-modal="true"
       aria-labelledby="change-password-title"
     >
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+      <div className="w-full max-w-md bg-slate-200 dark:bg-slate-900 border border-slate-400/80 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-400/80 dark:border-slate-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+            <KeyRound className="w-4 h-4 text-sky-800 dark:text-sky-400" aria-hidden="true" />
             <div>
               <h2
                 id="change-password-title"
@@ -91,7 +91,7 @@ export function ChangePasswordModal({
               >
                 Şifre Değiştir
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-700 dark:text-slate-400">
                 Kullanıcı: {session.username}
               </p>
             </div>
@@ -100,7 +100,7 @@ export function ChangePasswordModal({
             type="button"
             onClick={resetAndClose}
             aria-label="Kapat"
-            className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -110,7 +110,7 @@ export function ChangePasswordModal({
           <div className="space-y-1.5">
             <label
               htmlFor="current-password"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              className="block text-xs font-medium text-slate-800 dark:text-slate-300"
             >
               Mevcut Şifre
             </label>
@@ -124,14 +124,14 @@ export function ChangePasswordModal({
               }}
               placeholder="Mevcut şifreniz"
               autoFocus
-              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="new-password"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              className="block text-xs font-medium text-slate-800 dark:text-slate-300"
             >
               Yeni Şifre
             </label>
@@ -145,14 +145,14 @@ export function ChangePasswordModal({
                 if (error) setError(null);
               }}
               placeholder="Yeni şifreniz"
-              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="confirm-password"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              className="block text-xs font-medium text-slate-800 dark:text-slate-300"
             >
               Yeni Şifre (Tekrar)
             </label>
@@ -167,13 +167,13 @@ export function ChangePasswordModal({
                   if (error) setError(null);
                 }}
                 placeholder="Yeni şifrenizi tekrar girin"
-                className="w-full pl-3 pr-10 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                className="w-full pl-3 pr-10 py-2 text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700"
               />
               <button
                 type="button"
                 onClick={() => setShowPasswords((prev) => !prev)}
                 aria-label={showPasswords ? 'Şifreleri gizle' : 'Şifreleri göster'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
               >
                 {showPasswords ? (
                   <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -187,7 +187,7 @@ export function ChangePasswordModal({
           {error && (
             <p
               role="alert"
-              className="text-xs font-medium text-rose-600 dark:text-rose-400"
+              className="text-xs font-medium text-rose-800 dark:text-rose-400"
             >
               {error}
             </p>
@@ -196,7 +196,7 @@ export function ChangePasswordModal({
           {successMessage && (
             <p
               role="status"
-              className="text-xs font-medium text-emerald-700 dark:text-emerald-400"
+              className="text-xs font-medium text-emerald-800 dark:text-emerald-400"
             >
               {successMessage}
             </p>
@@ -206,14 +206,14 @@ export function ChangePasswordModal({
             <button
               type="button"
               onClick={resetAndClose}
-              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/70 dark:bg-transparent text-slate-800 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-800 transition-colors"
             >
               Vazgeç
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-600 text-white hover:bg-sky-700 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-800 text-slate-100 hover:bg-sky-900 dark:bg-sky-700 dark:text-slate-100 dark:hover:bg-sky-600 transition-colors disabled:opacity-50"
             >
               {submitting ? 'Kaydediliyor...' : 'Şifreyi Güncelle'}
             </button>

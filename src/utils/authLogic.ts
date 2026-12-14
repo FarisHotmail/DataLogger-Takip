@@ -1,4 +1,9 @@
-import type { AccessSession, UserAccountDoc, UserRole } from '../types/datalogger';
+import type {
+  AccessSession,
+  RegisteredUserSummary,
+  UserAccountDoc,
+  UserRole,
+} from '../types/datalogger';
 
 // Pure synchronous SHA-256 implementation for browser & Node environments
 const K = new Uint32Array([
@@ -115,7 +120,7 @@ export const INITIAL_USERS: InitialSeedUser[] = [
     id: 'ibrahim',
     username: 'ibrahim',
     passwordHash: '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b', // 1
-    role: 'user',
+    role: 'admin',
   },
 ];
 
@@ -219,6 +224,31 @@ export function validatePasswordChange(
   return { ok: true, newHash: sha256Hex(newPassword) };
 }
 
+const ADMIN_USER_IDS = new Set(['faris', 'ibrahim']);
+
 export function canViewActivityLogs(session: AccessSession | null): boolean {
-  return Boolean(session && session.userId === 'faris' && session.role === 'admin');
+  return Boolean(
+    session && ADMIN_USER_IDS.has(session.userId) && session.role === 'admin',
+  );
 }
+
+export function canDeleteVehicles(session: AccessSession | null): boolean {
+  return Boolean(
+    session && ADMIN_USER_IDS.has(session.userId) && session.role === 'admin',
+  );
+}
+
+export function getUserPermissionLabel(role: UserRole): string {
+  return role === 'admin'
+    ? 'Yönetici (Okuma/Düzenleme, Araç Silme, İşlem Logları)'
+    : 'Kullanıcı (Okuma/Düzenleme)';
+}
+
+export function getInitialRegisteredUsers(): RegisteredUserSummary[] {
+  return INITIAL_USERS.map(({ id, username, role }) => ({
+    id,
+    username,
+    role,
+  }));
+}
+

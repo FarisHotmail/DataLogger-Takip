@@ -301,3 +301,57 @@ export function generateCsvContent(rows: ReadingRow[]): string {
   // UTF-8 BOM for clean Excel Turkish character support
   return `\uFEFF${[header, ...lines].join('\n')}`;
 }
+
+export function getUniqueActivePlates(rows: ReadingRow[]): string[] {
+  const seen = new Set<string>();
+  const plates: string[] = [];
+  for (const row of rows) {
+    if (!seen.has(row.plate)) {
+      seen.add(row.plate);
+      plates.push(row.plate);
+    }
+  }
+  return plates.sort((a, b) => a.localeCompare(b, 'tr'));
+}
+
+export function collectVehicleDeleteTargets(
+  rows: ReadingRow[],
+  plate: string,
+  monthKey: 'ALL' | string,
+): ReadingRow[] {
+  const normalized = normalizePlate(plate);
+  if (!normalized) return [];
+  return rows.filter(
+    (row) =>
+      row.plate === normalized &&
+      (monthKey === 'ALL' || row.monthKey === monthKey),
+  );
+}
+
+export interface ReaderColumnCounts {
+  total: number;
+  reader1Read: number;
+  reader1Unread: number;
+  reader2Read: number;
+  reader2Unread: number;
+}
+
+export function computeReaderColumnCounts(
+  rows: ReadingRow[],
+): ReaderColumnCounts {
+  let reader1Read = 0;
+  let reader2Read = 0;
+  for (const row of rows) {
+    if (row.reader1 === 'OKUNDU') reader1Read += 1;
+    if (row.reader2 === 'OKUNDU') reader2Read += 1;
+  }
+  const total = rows.length;
+  return {
+    total,
+    reader1Read,
+    reader1Unread: total - reader1Read,
+    reader2Read,
+    reader2Unread: total - reader2Read,
+  };
+}
+

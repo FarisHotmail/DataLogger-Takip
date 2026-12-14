@@ -68,8 +68,8 @@ export function AddPlateModal({
       aria-modal="true"
       aria-labelledby="add-plate-title"
     >
-      <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+      <div className="w-full max-w-md bg-slate-200 dark:bg-slate-900 border border-slate-400/80 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-400/80 dark:border-slate-800 flex items-center justify-between">
           <h2
             id="add-plate-title"
             className="text-base font-semibold text-slate-900 dark:text-slate-100"
@@ -80,7 +80,7 @@ export function AddPlateModal({
             type="button"
             onClick={onClose}
             aria-label="Kapat"
-            className="p-1.5 rounded-md text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -90,7 +90,7 @@ export function AddPlateModal({
           <div className="space-y-1.5">
             <label
               htmlFor="new-plate-input"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              className="block text-xs font-medium text-slate-800 dark:text-slate-300"
             >
               Araç Plakası
             </label>
@@ -104,14 +104,14 @@ export function AddPlateModal({
               }}
               placeholder="Örn: 35ABC123"
               autoFocus
-              className="w-full px-3 py-2 text-sm font-mono-tabular uppercase rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="w-full px-3 py-2 text-sm font-mono-tabular uppercase rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700"
             />
           </div>
 
           <div className="space-y-1.5">
             <label
               htmlFor="new-plate-month"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              className="block text-xs font-medium text-slate-800 dark:text-slate-300"
             >
               Eklenecek Dönem
             </label>
@@ -119,7 +119,7 @@ export function AddPlateModal({
               id="new-plate-month"
               value={targetMonthKey}
               onChange={(e) => setTargetMonthKey(e.target.value)}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-700"
             >
               <option value="ALL">Tüm Dönem (Aralık 2026 – Kasım 2027)</option>
               {MONTHS.map((m) => (
@@ -131,7 +131,7 @@ export function AddPlateModal({
           </div>
 
           {error && (
-            <p className="text-xs font-medium text-rose-600 dark:text-rose-400">
+            <p className="text-xs font-medium text-rose-800 dark:text-rose-400">
               {error}
             </p>
           )}
@@ -140,14 +140,14 @@ export function AddPlateModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/70 dark:bg-transparent text-slate-800 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-800 transition-colors"
             >
               Vazgeç
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-600 text-white hover:bg-sky-700 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 transition-colors disabled:opacity-50"
+              className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-800 text-slate-100 hover:bg-sky-900 dark:bg-sky-700 dark:text-slate-100 dark:hover:bg-sky-600 transition-colors disabled:opacity-50"
             >
               {submitting ? 'Ekleniyor...' : 'Plakayı Ekle'}
             </button>

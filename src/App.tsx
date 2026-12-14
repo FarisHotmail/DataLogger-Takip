@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityFeedView } from './components/ActivityFeedView';
 import { AddPlateModal } from './components/AddPlateModal';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { DeleteVehicleModal } from './components/DeleteVehicleModal';
 import { LoginModal } from './components/LoginModal';
 import { MonthlySummaryView } from './components/MonthlySummaryView';
 import { NoteModal } from './components/NoteModal';
+import { RegisteredUsersView } from './components/RegisteredUsersView';
 import { Toolbar } from './components/Toolbar';
 import { TopBar } from './components/TopBar';
 import { TrackerTable } from './components/TrackerTable';
@@ -16,7 +18,9 @@ import {
 import {
   addPlateBatchWithLog,
   changeUserPasswordWithLog,
+  deleteVehicleBatchWithLog,
   ensureInitialUsersSeeded,
+  fetchRegisteredUsersSummary,
   logSessionUnlock,
   saveReadingWithLog,
   subscribeLogs,
@@ -31,8 +35,13 @@ import type {
   FilterState,
   ReadingRecordDoc,
   ReadingRow,
+  RegisteredUserSummary,
 } from './types/datalogger';
-import { canViewActivityLogs } from './utils/authLogic';
+import {
+  canDeleteVehicles,
+  canViewActivityLogs,
+  getInitialRegisteredUsers,
+} from './utils/authLogic';
 import { buildExportPayload } from './utils/exportData';
 import {
   buildReadingId,
@@ -56,8 +65,7 @@ const DEFAULT_FILTERS: FilterState = {
 type PendingAction =
   | { type: 'toggle'; row: ReadingRow; readerIndex: 1 | 2 }
   | { type: 'note'; row: ReadingRow }
-  | { type: 'addPlate' }
-  | { type: 'removeCustom'; row: ReadingRow };
+  | { type: 'addPlate' };
 
 function readStoredSession(): AccessSession | null {
   try {
@@ -107,8 +115,16 @@ export default function App() {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
 
+  // Registered users summary (only username & permission level)
+  const [registeredUsers, setRegisteredUsers] = useState<RegisteredUserSummary[]>(() =>
+    getInitialRegisteredUsers(),
+  );
+  const [loadingUsers, setLoadingUsers] = useState(false);
+
   // Modals
   const [isAddPlateOpen, setIsAddPlateOpen] = useState(false);
+  const [isDeleteVehicleOpen, setIsDeleteVehicleOpen] = useState(false);
+  const [deleteTargetRow, setDeleteTargetRow] = useState<ReadingRow | null>(null);
   const [noteEditingRow, setNoteEditingRow] = useState<ReadingRow | null>(null);
 
   // Sync theme to documentElement
@@ -134,13 +150,37 @@ export default function App() {
     }
   }, [session]);
 
-  // Restrict İşlem Logları strictly to faris
+  // Restrict İşlem Logları and vehicle deletion strictly to admin users (faris, ibrahim)
   const isAdminFaris = canViewActivityLogs(session);
+  const isFarisDeleteAllowed = canDeleteVehicles(session);
   useEffect(() => {
     if (activeTab === 'activity' && !isAdminFaris) {
       setActiveTab('table');
     }
   }, [activeTab, isAdminFaris]);
+
+  useEffect(() => {
+    if (!isFarisDeleteAllowed) {
+      setIsDeleteVehicleOpen(false);
+      setDeleteTargetRow(null);
+    }
+  }, [isFarisDeleteAllowed]);
+
+  useEffect(() => {
+    if (activeTab !== 'users') return;
+    let cancelled = false;
+    setLoadingUsers(true);
+    void fetchRegisteredUsersSummary()
+      .then((list) => {
+        if (!cancelled) setRegisteredUsers(list);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingUsers(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
 
   // Ensure initial 5 users exist in Firebase table & subscribe to real-time readings
   useEffect(() => {
@@ -164,7 +204,7 @@ export default function App() {
     };
   }, []);
 
-  // Subscribe to audit logs only when faris is logged in
+  // Subscribe to audit logs only when an authorized admin (faris, ibrahim) is logged in
   useEffect(() => {
     if (!isAdminFaris) {
       setCloudLogs([]);
@@ -268,41 +308,6 @@ export default function App() {
     [syncedDocMap],
   );
 
-  const executeRemoveCustomRow = useCallback(
-    async (row: ReadingRow, activeSession: AccessSession) => {
-      setBusyRowId(row.id);
-      setIsSaving(true);
-      setBannerError(null);
-      try {
-        await saveReadingWithLog({
-          workspaceId: DEFAULT_WORKSPACE_ID,
-          readingId: row.id,
-          monthKey: row.monthKey,
-          monthLabel: row.monthLabel,
-          plate: row.plate,
-          reader1: row.reader1,
-          reader2: row.reader2,
-          note: row.note,
-          isCustom: row.isCustom,
-          isDeleted: true,
-          existingDoc: syncedDocMap.get(row.id),
-          changedFields: ['isDeleted'],
-          action: 'PLATE_REMOVED',
-          previousValue: 'Aktif Kayıt',
-          newValue: 'Kaldırıldı',
-          summary: `${row.plate} kaydı ${row.monthLabel} döneminden kaldırıldı`,
-          session: activeSession,
-        });
-      } catch {
-        setBannerError('Kayıt kaldırılırken veritabanı hatası oluştu.');
-      } finally {
-        setIsSaving(false);
-        setBusyRowId(null);
-      }
-    },
-    [syncedDocMap],
-  );
-
   const handleLoginSuccess = useCallback(
     async (nextSession: AccessSession) => {
       setSession(nextSession);
@@ -324,11 +329,9 @@ export default function App() {
         setNoteEditingRow(actionToRun.row);
       } else if (actionToRun.type === 'addPlate') {
         setIsAddPlateOpen(true);
-      } else if (actionToRun.type === 'removeCustom') {
-        await executeRemoveCustomRow(actionToRun.row, nextSession);
       }
     },
-    [pendingAction, executeToggleReader, executeRemoveCustomRow],
+    [pendingAction, executeToggleReader],
   );
 
   const handlePasswordChange = useCallback(
@@ -410,18 +413,39 @@ export default function App() {
     [session, syncedDocMap],
   );
 
-  const handleRemoveCustomRow = useCallback(
-    async (row: ReadingRow) => {
-      if (!session) {
-        requestLoginFor(
-          `${row.plate} (${row.monthLabel}) kaydını kaldırmak için giriş yapın.`,
-          { type: 'removeCustom', row },
-        );
+  const handleOpenDeleteVehicle = useCallback(
+    (row?: ReadingRow) => {
+      if (!canDeleteVehicles(session)) return;
+      setDeleteTargetRow(row ?? null);
+      setIsDeleteVehicleOpen(true);
+    },
+    [session],
+  );
+
+  const handleDeleteVehicleTargets = useCallback(
+    async (targets: ReadingRow[]) => {
+      if (!canDeleteVehicles(session) || !session || targets.length === 0) {
         return;
       }
-      await executeRemoveCustomRow(row, session);
+      setBusyRowId(targets[0].id);
+      setIsSaving(true);
+      setBannerError(null);
+      try {
+        await deleteVehicleBatchWithLog({
+          workspaceId: DEFAULT_WORKSPACE_ID,
+          targets,
+          existingDocsMap: syncedDocMap,
+          session,
+        });
+      } catch {
+        setBannerError('Araç silinirken veritabanı hatası oluştu.');
+        throw new Error('Araç silinirken veritabanı hatası oluştu.');
+      } finally {
+        setIsSaving(false);
+        setBusyRowId(null);
+      }
     },
-    [session, requestLoginFor, executeRemoveCustomRow],
+    [session, syncedDocMap],
   );
 
   const handleOpenAddPlate = useCallback(() => {
@@ -462,13 +486,14 @@ export default function App() {
             monthLabel: m.label,
             plate,
           })),
+          existingDocsMap: syncedDocMap,
           session,
         });
       } finally {
         setIsSaving(false);
       }
     },
-    [existingIds, session],
+    [existingIds, session, syncedDocMap],
   );
 
   const handleExport = useCallback(
@@ -502,7 +527,7 @@ export default function App() {
         : 'Veritabanı senkronizasyonu yapıldı';
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen flex flex-col bg-slate-300 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -523,7 +548,7 @@ export default function App() {
         {bannerError && (
           <div
             role="alert"
-            className="flex items-center justify-between gap-4 px-4 py-3 text-xs sm:text-sm rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200"
+            className="flex items-center justify-between gap-4 px-4 py-3 text-xs sm:text-sm rounded-xl border border-rose-400/70 dark:border-rose-800 bg-rose-100 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200"
           >
             <span>{bannerError}</span>
             <button
@@ -543,6 +568,8 @@ export default function App() {
           isDark={isDark}
           onToggleTheme={() => setIsDark((prev) => !prev)}
           onOpenAddPlate={handleOpenAddPlate}
+          canDeleteVehicles={isFarisDeleteAllowed}
+          onOpenDeleteVehicle={() => handleOpenDeleteVehicle()}
           onExport={handleExport}
           syncStatusText={syncStatusText}
           isSyncError={Boolean(bannerError)}
@@ -555,7 +582,8 @@ export default function App() {
             rows={filteredRows}
             onToggleReader={handleToggleReader}
             onOpenNote={handleOpenNote}
-            onRemoveCustomRow={handleRemoveCustomRow}
+            canDeleteVehicles={isFarisDeleteAllowed}
+            onOpenDeleteVehicle={(row) => handleOpenDeleteVehicle(row)}
             onResetFilters={() => setFilters(DEFAULT_FILTERS)}
             busyRowId={busyRowId}
           />
@@ -571,6 +599,10 @@ export default function App() {
           />
         )}
 
+        {activeTab === 'users' && (
+          <RegisteredUsersView users={registeredUsers} loading={loadingUsers} />
+        )}
+
         {activeTab === 'activity' && isAdminFaris && (
           <ActivityFeedView
             activities={cloudLogs}
@@ -579,8 +611,8 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-4 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+      <footer className="border-t border-slate-400/80 dark:border-slate-800 bg-slate-200 dark:bg-slate-900 py-4 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-400">
           <span>FASDAT-ENLOG DataLogger Takip · Aralık 2026 – Kasım 2027</span>
           <span>Aylık Hedef: Araç başına 2 okuma</span>
         </div>
@@ -609,6 +641,17 @@ export default function App() {
         onClose={() => setIsAddPlateOpen(false)}
         onSubmit={handleAddPlate}
         existingIds={existingIds}
+      />
+
+      <DeleteVehicleModal
+        isOpen={isDeleteVehicleOpen && isFarisDeleteAllowed}
+        initialRow={deleteTargetRow}
+        allRows={allRows}
+        onClose={() => {
+          setIsDeleteVehicleOpen(false);
+          setDeleteTargetRow(null);
+        }}
+        onConfirmDelete={handleDeleteVehicleTargets}
       />
 
       <NoteModal

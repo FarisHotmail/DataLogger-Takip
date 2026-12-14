@@ -20,9 +20,13 @@ import type {
   ActivityItem,
   ReaderStatus,
   ReadingRecordDoc,
+  ReadingRow,
+  RegisteredUserSummary,
   UserAccountDoc,
 } from '../types/datalogger';
 import {
+  canDeleteVehicles,
+  getInitialRegisteredUsers,
   INITIAL_USERS,
   toUserDocId,
   verifyUserCredentials,
@@ -72,13 +76,6 @@ export function ensureInitialUsersSeeded(): Promise<void> {
 
   seedPromise = (async () => {
     try {
-      const adminRef = doc(db, 'users', 'faris');
-      const adminSnap = await getDoc(adminRef);
-      if (adminSnap.exists()) {
-        // Check if remaining seeded users exist only if admin was newly seeded or verify silently
-        return;
-      }
-
       const snaps = await Promise.all(
         INITIAL_USERS.map((u) => getDoc(doc(db, 'users', u.id))),
       );
@@ -87,14 +84,26 @@ export function ensureInitialUsersSeeded(): Promise<void> {
       let hasWrites = false;
 
       INITIAL_USERS.forEach((user, idx) => {
-        if (!snaps[idx].exists()) {
+        const snap = snaps[idx];
+        const userRef = doc(db, 'users', user.id);
+        if (!snap.exists()) {
           hasWrites = true;
-          batch.set(doc(db, 'users', user.id), {
+          batch.set(userRef, {
             id: user.id,
             username: user.username,
             passwordHash: user.passwordHash,
             role: user.role,
             createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else if (
+          user.id === 'ibrahim' &&
+          user.role === 'admin' &&
+          snap.data().role !== 'admin'
+        ) {
+          hasWrites = true;
+          batch.update(userRef, {
+            role: 'admin',
             updatedAt: serverTimestamp(),
           });
         }
@@ -112,6 +121,35 @@ export function ensureInitialUsersSeeded(): Promise<void> {
   return seedPromise;
 }
 
+export async function fetchRegisteredUsersSummary(): Promise<RegisteredUserSummary[]> {
+  try {
+    await ensureInitialUsersSeeded().catch(() => {
+      // Fall back to existing docs or seed metadata below
+    });
+    const snaps = await Promise.all(
+      INITIAL_USERS.map((u) => getDoc(doc(db, 'users', u.id))),
+    );
+    return INITIAL_USERS.map((fallback, idx) => {
+      const snap = snaps[idx];
+      if (!snap.exists()) {
+        return {
+          id: fallback.id,
+          username: fallback.username,
+          role: fallback.role,
+        };
+      }
+      const d = snap.data();
+      return {
+        id: typeof d.id === 'string' ? d.id : fallback.id,
+        username: typeof d.username === 'string' ? d.username : fallback.username,
+        role: d.role === 'admin' || d.role === 'user' ? d.role : fallback.role,
+      };
+    });
+  } catch {
+    return getInitialRegisteredUsers();
+  }
+}
+
 export async function authenticateUserWithFirestore(
   usernameRaw: string,
   passwordRaw: string,
@@ -127,7 +165,12 @@ export async function authenticateUserWithFirestore(
   const userRef = doc(db, 'users', userId);
   try {
     let snap = await getDoc(userRef);
-    if (!snap.exists() && INITIAL_USERS.some((u) => u.id === userId)) {
+    const expectedSeed = INITIAL_USERS.find((u) => u.id === userId);
+    if (
+      expectedSeed &&
+      (!snap.exists() ||
+        (expectedSeed.role === 'admin' && snap.data().role !== 'admin'))
+    ) {
       await ensureInitialUsersSeeded();
       snap = await getDoc(userRef);
     }
@@ -435,6 +478,7 @@ export async function saveReadingWithLog(
 export async function addPlateBatchWithLog(params: {
   workspaceId: string;
   entries: { readingId: string; monthKey: string; monthLabel: string; plate: string }[];
+  existingDocsMap?: Map<string, ReadingRecordDoc>;
   session: AccessSession;
 }): Promise<void> {
   const path = `workspaces/${params.workspaceId}/readings`;
@@ -448,23 +492,35 @@ export async function addPlateBatchWithLog(params: {
       'readings',
       item.readingId,
     );
-    batch.set(readingRef, {
-      id: item.readingId,
-      workspaceId: params.workspaceId,
-      monthKey: item.monthKey,
-      monthLabel: item.monthLabel,
-      plate: item.plate,
-      reader1: 'BEKLİYOR',
-      reader2: 'BEKLİYOR',
-      note: '',
-      isCustom: true,
-      isDeleted: false,
-      userId: params.session.userId,
-      updatedByName: params.session.username,
-      authHash: params.session.authHash,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    const existingDoc = params.existingDocsMap?.get(item.readingId);
+
+    if (existingDoc && !existingDoc.hasLegacyAccessGroup) {
+      batch.update(readingRef, {
+        isDeleted: false,
+        userId: params.session.userId,
+        updatedByName: params.session.username,
+        authHash: params.session.authHash,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(readingRef, {
+        id: item.readingId,
+        workspaceId: params.workspaceId,
+        monthKey: item.monthKey,
+        monthLabel: item.monthLabel,
+        plate: item.plate,
+        reader1: existingDoc?.reader1 ?? 'BEKLİYOR',
+        reader2: existingDoc?.reader2 ?? 'BEKLİYOR',
+        note: existingDoc?.note ?? '',
+        isCustom: existingDoc ? existingDoc.isCustom : true,
+        isDeleted: false,
+        userId: params.session.userId,
+        updatedByName: params.session.username,
+        authHash: params.session.authHash,
+        createdAt: existingDoc?.createdAtRaw ?? serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
   }
 
   const first = params.entries[0];
@@ -492,6 +548,113 @@ export async function addPlateBatchWithLog(params: {
       createdAt: serverTimestamp(),
     });
   }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteVehicleBatchWithLog(params: {
+  workspaceId: string;
+  targets: ReadingRow[];
+  existingDocsMap: Map<string, ReadingRecordDoc>;
+  session: AccessSession;
+}): Promise<void> {
+  if (!canDeleteVehicles(params.session)) {
+    throw new Error('Araç silme yetkisi yalnızca yöneticilere aittir.');
+  }
+  if (params.targets.length === 0) {
+    return;
+  }
+
+  const path = `workspaces/${params.workspaceId}/readings`;
+  const batch = writeBatch(db);
+
+  for (const row of params.targets) {
+    const readingRef = doc(
+      db,
+      'workspaces',
+      params.workspaceId,
+      'readings',
+      row.id,
+    );
+    const existingDoc = params.existingDocsMap.get(row.id);
+
+    if (!existingDoc) {
+      batch.set(readingRef, {
+        id: row.id,
+        workspaceId: params.workspaceId,
+        monthKey: row.monthKey,
+        monthLabel: row.monthLabel,
+        plate: row.plate,
+        reader1: row.reader1,
+        reader2: row.reader2,
+        note: row.note.slice(0, 200),
+        isCustom: row.isCustom,
+        isDeleted: true,
+        userId: params.session.userId,
+        updatedByName: params.session.username,
+        authHash: params.session.authHash,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else if (existingDoc.hasLegacyAccessGroup && existingDoc.createdAtRaw) {
+      batch.set(readingRef, {
+        id: row.id,
+        workspaceId: params.workspaceId,
+        monthKey: row.monthKey,
+        monthLabel: row.monthLabel,
+        plate: row.plate,
+        reader1: row.reader1,
+        reader2: row.reader2,
+        note: row.note.slice(0, 200),
+        isCustom: row.isCustom,
+        isDeleted: true,
+        userId: params.session.userId,
+        updatedByName: params.session.username,
+        authHash: params.session.authHash,
+        createdAt: existingDoc.createdAtRaw,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(readingRef, {
+        isDeleted: true,
+        userId: params.session.userId,
+        updatedByName: params.session.username,
+        authHash: params.session.authHash,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+
+  const first = params.targets[0];
+  const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const logRef = doc(db, 'logs', logId);
+  const summary =
+    params.targets.length === 1
+      ? `${first.plate} kaydı ${first.monthLabel} döneminden silindi`
+      : `${first.plate} aracı tüm aktif dönemlerden (${params.targets.length} ay) silindi`;
+
+  batch.set(logRef, {
+    id: logId,
+    workspaceId: params.workspaceId,
+    readingId: first.id,
+    plate: first.plate,
+    monthLabel: params.targets.length === 1 ? first.monthLabel : 'Tüm Dönem',
+    action: 'PLATE_REMOVED',
+    previousValue:
+      params.targets.length === 1
+        ? 'Aktif Kayıt'
+        : `${params.targets.length} Aylık Aktif Kayıt`,
+    newValue: 'Silindi',
+    summary: summary.slice(0, 200),
+    userId: params.session.userId,
+    userName: params.session.username,
+    authHash: params.session.authHash,
+    createdAt: serverTimestamp(),
+  });
 
   try {
     await batch.commit();

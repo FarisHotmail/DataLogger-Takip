@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import { buildBaselineRows } from '../data/seedData';
 import {
   buildReadingId,
+  collectVehicleDeleteTargets,
   computeMonthlyResult,
   computeMonthlySummaries,
   computeOverallStats,
+  computeReaderColumnCounts,
   filterRows,
   generateCsvContent,
+  getUniqueActivePlates,
   mergeRecordsWithOverrides,
   normalizePlate,
   toggleReaderStatus,
@@ -147,4 +150,39 @@ test('generateCsvContent outputs UTF-8 BOM and semicolon-separated rows', () => 
   const csv = generateCsvContent(baseline);
   assert.ok(csv.startsWith('\uFEFFAY;PLAKA;1. OKUYUCU;2. OKUYUCU;AYLIK SONUÇ'));
   assert.ok(csv.includes('Aralık 2026;34CUS782;BEKLİYOR;BEKLİYOR;OKUMA BEKLİYOR'));
+});
+
+test('getUniqueActivePlates and collectVehicleDeleteTargets gather scoped targets cleanly', () => {
+  const baseline = buildBaselineRows();
+  const plates = getUniqueActivePlates(baseline);
+  assert.equal(plates.length, 30);
+  assert.ok(plates.includes('35BHF355'));
+
+  const allMonths = collectVehicleDeleteTargets(baseline, '35BHF355', 'ALL');
+  assert.equal(allMonths.length, 12);
+
+  const singleMonth = collectVehicleDeleteTargets(baseline, '35BHF355', '2026-12');
+  assert.equal(singleMonth.length, 1);
+  assert.equal(singleMonth[0].id, '2026-12__35BHF355');
+
+  assert.deepEqual(collectVehicleDeleteTargets(baseline, '', 'ALL'), []);
+});
+
+test('computeReaderColumnCounts accurately computes read, unread, and total per reader', () => {
+  const baseline = buildBaselineRows();
+  const decRows = baseline.filter((r) => r.monthKey === '2026-12');
+  assert.deepEqual(computeReaderColumnCounts(decRows), {
+    total: 26,
+    reader1Read: 7,
+    reader1Unread: 19,
+    reader2Read: 0,
+    reader2Unread: 26,
+  });
+  assert.deepEqual(computeReaderColumnCounts([]), {
+    total: 0,
+    reader1Read: 0,
+    reader1Unread: 0,
+    reader2Read: 0,
+    reader2Unread: 0,
+  });
 });

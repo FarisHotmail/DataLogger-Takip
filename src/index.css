@@ -18,6 +18,15 @@
   --text-3xl--line-height: 1.25;
   --text-4xl: 1.575rem;
   --text-4xl--line-height: 1.15;
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+  --radius-4xl: 2px;
+  --radius: 2px;
 }
 
 @layer base {
