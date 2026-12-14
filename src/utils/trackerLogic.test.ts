@@ -4,6 +4,7 @@ import { buildBaselineRows } from '../data/seedData';
 import {
   buildReadingId,
   collectVehicleDeleteTargets,
+  computeKpiCounts,
   computeMonthlyResult,
   computeMonthlySummaries,
   computeOverallStats,
@@ -185,4 +186,33 @@ test('computeReaderColumnCounts accurately computes read, unread, and total per 
     reader2Read: 0,
     reader2Unread: 0,
   });
+});
+
+test('computeKpiCounts and onlyWithNotes filtering handle noted, reader, and pending rows', () => {
+  const baseline = buildBaselineRows().slice(0, 4);
+  baseline[0] = { ...baseline[0], reader1: 'OKUNDU', reader2: 'OKUNDU', result: 'TAMAMLANDI', note: 'Serviste kontrol edildi' };
+  baseline[1] = { ...baseline[1], reader1: 'OKUNDU', reader2: 'BEKLİYOR', result: '1 OKUMA EKSİK', note: '  ' };
+  baseline[2] = { ...baseline[2], reader1: 'BEKLİYOR', reader2: 'BEKLİYOR', result: 'OKUMA BEKLİYOR', note: 'Haftaya okunacak' };
+  baseline[3] = { ...baseline[3], reader1: 'BEKLİYOR', reader2: 'BEKLİYOR', result: 'OKUMA BEKLİYOR', note: '' };
+
+  assert.deepEqual(computeKpiCounts(baseline), {
+    total: 4,
+    reader1Done: 2,
+    reader2Done: 1,
+    pendingRows: 2,
+    withNotes: 2,
+  });
+
+  const notedOnly = filterRows(baseline, {
+    search: '',
+    monthKey: 'ALL',
+    resultFilter: 'ALL',
+    readerFilter: 'ALL',
+    onlyWithNotes: true,
+  });
+  assert.equal(notedOnly.length, 2);
+  assert.deepEqual(
+    notedOnly.map((r) => r.id),
+    [baseline[0].id, baseline[2].id],
+  );
 });

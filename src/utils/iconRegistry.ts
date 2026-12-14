@@ -40,7 +40,10 @@ export type IconKey =
   | 'close'
   | 'eye'
   | 'eyeOff'
-  | 'palette';
+  | 'palette'
+  | 'undo'
+  | 'wifiOff'
+  | 'swatch';
 
 /**
  * Semantic dictionary mapping UI concepts to exact per-library Iconify IDs.
@@ -191,6 +194,24 @@ export const ICON_MAP: Record<IconKey, Record<IconPackId, string>> = {
     ph: 'ph:swatches',
     mdi: 'mdi:palette-outline',
     tabler: 'tabler:palette',
+  },
+  undo: {
+    lucide: 'lucide:undo-2',
+    ph: 'ph:arrow-u-up-left',
+    mdi: 'mdi:undo',
+    tabler: 'tabler:arrow-back-up',
+  },
+  wifiOff: {
+    lucide: 'lucide:wifi-off',
+    ph: 'ph:wifi-slash',
+    mdi: 'mdi:wifi-off',
+    tabler: 'tabler:wifi-off',
+  },
+  swatch: {
+    lucide: 'lucide:swatch-book',
+    ph: 'ph:paint-bucket',
+    mdi: 'mdi:format-color-fill',
+    tabler: 'tabler:color-swatch',
   },
 };
 

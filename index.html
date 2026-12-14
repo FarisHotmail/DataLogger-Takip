@@ -2,11 +2,12 @@
 <html lang="tr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
     <script>
       const t = (() => { try { return localStorage.getItem('enlog_theme'); } catch { return null; } })() || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      document.documentElement.setAttribute('data-theme', t);
-      document.documentElement.classList.toggle('dark', t === 'dark');
+      const p = (() => { try { const v = localStorage.getItem('enlog_palette'); return v === 'neutral' || v === 'cobalt' || v === 'warm' || v === 'emerald' ? v : 'neutral'; } catch { return 'neutral'; } })();
+      document.documentElement.setAttribute('data-theme', t); document.documentElement.setAttribute('data-palette', p); document.documentElement.classList.toggle('dark', t === 'dark');
     </script>
     <title>FASDAT-ENLOG DataLogger Takip</title>
     <meta name="description" content="FASDAT-ENLOG araç datalogger aylık okuma takip ve gerçek zamanlı veritabanı senkronizasyon uygulaması." />
@@ -14,14 +15,18 @@
     <meta property="og:description" content="FASDAT-ENLOG araç datalogger aylık okuma takip ve gerçek zamanlı veritabanı senkronizasyon uygulaması." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="preconnect" href="https://api.iconify.design" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" crossorigin />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
   </head>
-  <body class="bg-slate-300 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-sky-700/20 selection:text-slate-900 dark:selection:text-slate-100">
+  <body class="bg-[var(--surface-base)] text-[var(--ink-primary)] antialiased selection:bg-[var(--accent-soft)] selection:text-[var(--ink-primary)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

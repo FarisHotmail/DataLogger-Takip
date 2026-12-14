@@ -1,6 +1,7 @@
 import { MONTHS } from '../data/seedData';
 import type {
   FilterState,
+  KpiCounts,
   MonthlyResult,
   MonthSummary,
   OverallStats,
@@ -156,6 +157,10 @@ export function filterRows(
       filters.readerFilter === 'NONE' &&
       (row.reader1 !== 'BEKLİYOR' || row.reader2 !== 'BEKLİYOR')
     ) {
+      return false;
+    }
+
+    if (filters.onlyWithNotes && row.note.trim().length === 0) {
       return false;
     }
 
@@ -354,4 +359,27 @@ export function computeReaderColumnCounts(
     reader2Unread: total - reader2Read,
   };
 }
+
+export function computeKpiCounts(rows: ReadingRow[]): KpiCounts {
+  let reader1Done = 0;
+  let reader2Done = 0;
+  let pendingRows = 0;
+  let withNotes = 0;
+
+  for (const row of rows) {
+    if (row.reader1 === 'OKUNDU') reader1Done += 1;
+    if (row.reader2 === 'OKUNDU') reader2Done += 1;
+    if (row.result === 'OKUMA BEKLİYOR') pendingRows += 1;
+    if (row.note.trim().length > 0) withNotes += 1;
+  }
+
+  return {
+    total: rows.length,
+    reader1Done,
+    reader2Done,
+    pendingRows,
+    withNotes,
+  };
+}
+
 

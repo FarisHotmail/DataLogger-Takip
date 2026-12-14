@@ -14,18 +14,18 @@ export function RegisteredUsersView({
   return (
     <section
       aria-label="Kayıtlı Kullanıcılar"
-      className="bg-slate-200 dark:bg-slate-900 border border-slate-400/80 dark:border-slate-800 rounded-xl overflow-hidden"
+      className="bg-[var(--surface-card)] border border-[var(--border-hairline)] rounded-[2px] overflow-hidden"
     >
-      <div className="px-5 py-4 border-b border-slate-400/80 dark:border-slate-800 flex items-center justify-between gap-4">
+      <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
-          <span className="inline-flex text-slate-700 dark:text-slate-400 text-base shrink-0">
+          <span className="inline-flex text-[var(--ink-secondary)] text-base shrink-0">
             <AppIcon name="users" />
           </span>
           <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h2 className="text-base font-semibold text-[var(--ink-primary)]">
               Kayıtlı Kullanıcılar
             </h2>
-            <p className="text-xs text-slate-700 dark:text-slate-400 mt-0.5">
+            <p className="text-xs text-[var(--ink-muted)] mt-0.5">
               Sistemde tanımlı kullanıcı adları ve yetki düzeyleri listelenir.
             </p>
           </div>
@@ -33,14 +33,14 @@ export function RegisteredUsersView({
       </div>
 
       {loading && users.length === 0 ? (
-        <div className="p-8 text-center text-sm text-slate-700 dark:text-slate-400">
+        <div className="p-8 text-center text-sm text-[var(--ink-muted)]">
           Kullanıcı listesi yükleniyor...
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-500 dark:border-slate-600 bg-slate-300/80 dark:bg-slate-950/60 text-xs font-semibold text-slate-800 dark:text-slate-400">
+              <tr className="border-b border-[var(--border-row)] bg-[var(--surface-subtle)] text-xs font-semibold text-[var(--ink-secondary)]">
                 <th scope="col" className="py-2 px-4 whitespace-nowrap">
                   Kullanıcı Adı
                 </th>
@@ -49,36 +49,36 @@ export function RegisteredUsersView({
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-500 dark:divide-slate-600 text-sm">
+            <tbody className="divide-y divide-[var(--border-row)] text-sm">
               {users.map((user) => {
                 const isAdmin = user.role === 'admin';
                 return (
                   <tr
                     key={user.id}
-                    className="hover:bg-slate-300/50 dark:hover:bg-slate-800/40 transition-colors"
+                    className="hover:bg-[var(--surface-hover)] transition-colors"
                   >
                     <td className="py-2 px-4 whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
                         {isAdmin ? (
-                          <span className="inline-flex text-sky-800 dark:text-sky-400 shrink-0">
+                          <span className="inline-flex text-[var(--accent)] shrink-0">
                             <AppIcon name="shield" />
                           </span>
                         ) : (
-                          <span className="inline-flex text-slate-600 dark:text-slate-400 shrink-0">
+                          <span className="inline-flex text-[var(--ink-muted)] shrink-0">
                             <AppIcon name="user" />
                           </span>
                         )}
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        <span className="font-semibold text-[var(--ink-primary)]">
                           {user.username}
                         </span>
                       </div>
                     </td>
-                    <td className="py-2 px-4 text-slate-800 dark:text-slate-300">
+                    <td className="py-2 px-4 text-[var(--ink-secondary)]">
                       <span
-                        className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-md border ${
+                        className={`inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-[2px] border ${
                           isAdmin
-                            ? 'bg-sky-800/15 border-sky-700/50 text-sky-900 dark:bg-sky-950/60 dark:border-sky-800 dark:text-sky-300'
-                            : 'bg-slate-300/70 border-slate-400/80 text-slate-800 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-300'
+                            ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--ink-primary)]'
+                            : 'bg-[var(--surface-subtle)] border-[var(--border-hairline)] text-[var(--ink-secondary)]'
                         }`}
                       >
                         {getUserPermissionLabel(user.role)}

@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityFeedView } from './components/ActivityFeedView';
 import { AddPlateModal } from './components/AddPlateModal';
+import { AppIcon } from './components/AppIcon';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { CompactKpiBar, type KpiFilterKey } from './components/CompactKpiBar';
 import { DeleteVehicleModal } from './components/DeleteVehicleModal';
 import { LoginModal } from './components/LoginModal';
 import { MonthlySummaryView } from './components/MonthlySummaryView';
 import { NoteModal } from './components/NoteModal';
 import { RegisteredUsersView } from './components/RegisteredUsersView';
+import { ToastBanner, type ToastNotice } from './components/ToastBanner';
 import { Toolbar } from './components/Toolbar';
 import { TopBar } from './components/TopBar';
 import { TrackerTable } from './components/TrackerTable';
@@ -22,6 +25,7 @@ import {
   ensureInitialUsersSeeded,
   fetchRegisteredUsersSummary,
   logSessionUnlock,
+  restoreDeletedTargetsWithLog,
   saveReadingWithLog,
   subscribeLogs,
   subscribeReadings,
@@ -44,7 +48,16 @@ import {
 } from './utils/authLogic';
 import { buildExportPayload } from './utils/exportData';
 import {
+  DEFAULT_PALETTE,
+  isValidPalette,
+  readStoredPalette,
+  THEME_STORAGE_KEY,
+  writeStoredPalette,
+  type PaletteId,
+} from './utils/themeLogic';
+import {
   buildReadingId,
+  computeKpiCounts,
   computeMonthlyResult,
   computeMonthlySummaries,
   filterRows,
@@ -53,13 +66,13 @@ import {
 } from './utils/trackerLogic';
 
 const SESSION_STORAGE_KEY = 'fasdat_enlog_session_v1';
-const THEME_STORAGE_KEY = 'enlog_theme';
 
 const DEFAULT_FILTERS: FilterState = {
   search: '',
   monthKey: 'ALL',
   resultFilter: 'ALL',
   readerFilter: 'ALL',
+  onlyWithNotes: false,
 };
 
 type PendingAction =
@@ -88,6 +101,14 @@ function readStoredSession(): AccessSession | null {
   }
 }
 
+function getLocalStorageSafe(): Storage | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const baselineRows = useMemo(() => buildBaselineRows(), []);
 
@@ -100,6 +121,18 @@ export default function App() {
       document.documentElement.classList.contains('dark')
     );
   });
+  const [palette, setPalette] = useState<PaletteId>(() => {
+    if (typeof document !== 'undefined') {
+      const attr = document.documentElement.getAttribute('data-palette');
+      if (isValidPalette(attr)) return attr;
+    }
+    return readStoredPalette(getLocalStorageSafe()) ?? DEFAULT_PALETTE;
+  });
+
+  // Network offline status
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
 
   // User authentication session
   const [session, setSession] = useState<AccessSession | null>(() =>
@@ -118,17 +151,54 @@ export default function App() {
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
 
+  // Toast + 4s Undo
+  const [toast, setToast] = useState<ToastNotice | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const toastTimerRef = useRef<number | null>(null);
+
   // Registered users summary (only username & permission level)
   const [registeredUsers, setRegisteredUsers] = useState<RegisteredUserSummary[]>(() =>
     getInitialRegisteredUsers(),
   );
   const [loadingUsers, setLoadingUsers] = useState(false);
 
-  // Modals
+  // Modals & Refs
   const [isAddPlateOpen, setIsAddPlateOpen] = useState(false);
   const [isDeleteVehicleOpen, setIsDeleteVehicleOpen] = useState(false);
   const [deleteTargetRow, setDeleteTargetRow] = useState<ReadingRow | null>(null);
   const [noteEditingRow, setNoteEditingRow] = useState<ReadingRow | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const showToast = useCallback(
+    (notice: Omit<ToastNotice, 'id'>, durationMs = 4000) => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      const id = Date.now() + Math.floor(Math.random() * 1000);
+      setToast({ ...notice, id });
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast((current) => (current?.id === id ? null : current));
+        toastTimerRef.current = null;
+      }, durationMs);
+    },
+    [],
+  );
+
+  const dismissToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync theme to documentElement (data-theme + dark class)
   useEffect(() => {
@@ -141,6 +211,79 @@ export default function App() {
       // Ignore storage errors
     }
   }, [isDark]);
+
+  // Sync palette to documentElement (data-palette) & localStorage
+  useEffect(() => {
+    document.documentElement.setAttribute('data-palette', palette);
+    writeStoredPalette(getLocalStorageSafe(), palette);
+  }, [palette]);
+
+  // Listen to browser online/offline transitions
+  useEffect(() => {
+    function handleOnline() {
+      setIsOffline(false);
+    }
+    function handleOffline() {
+      setIsOffline(true);
+    }
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Global keyboard shortcuts: / or Ctrl/Cmd+K focuses search, Esc clears search
+  const hasAnyModalOpen =
+    isLoginOpen ||
+    isChangePasswordOpen ||
+    isAddPlateOpen ||
+    isDeleteVehicleOpen ||
+    noteEditingRow !== null;
+
+  useEffect(() => {
+    function handleGlobalKeyDown(e: KeyboardEvent) {
+      if (hasAnyModalOpen) return;
+
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName ?? '';
+      const isTypingTarget =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        Boolean(target?.isContentEditable);
+
+      const isCmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k';
+      const isSlash = e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey;
+
+      if (isCmdK || (isSlash && !isTypingTarget)) {
+        e.preventDefault();
+        if (activeTab !== 'table') {
+          setActiveTab('table');
+          window.setTimeout(() => {
+            searchInputRef.current?.focus();
+            searchInputRef.current?.select();
+          }, 0);
+        } else {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape' && activeTab === 'table' && filters.search !== '') {
+        e.preventDefault();
+        setFilters((prev) => ({ ...prev, search: '' }));
+        if (target === searchInputRef.current) {
+          searchInputRef.current?.blur();
+        }
+      }
+    }
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [hasAnyModalOpen, activeTab, filters.search]);
 
   // Persist user session in sessionStorage
   useEffect(() => {
@@ -193,18 +336,26 @@ export default function App() {
       // Non-fatal if offline; login will retry seeding
     });
 
+    const fallbackTimer = window.setTimeout(() => {
+      setCloudReady(true);
+    }, 2500);
+
     const unsubReadings = subscribeReadings(
       DEFAULT_WORKSPACE_ID,
       (docs) => {
+        window.clearTimeout(fallbackTimer);
         setCloudOverrides(docs);
         setCloudReady(true);
       },
       (err) => {
+        window.clearTimeout(fallbackTimer);
+        setCloudReady(true);
         setBannerError(`Veritabanı senkronizasyon hatası: ${err.message}`);
       },
     );
 
     return () => {
+      window.clearTimeout(fallbackTimer);
       unsubReadings();
     };
   }, []);
@@ -235,6 +386,8 @@ export default function App() {
     () => new Map(cloudOverrides.map((doc) => [doc.id, doc])),
     [cloudOverrides],
   );
+  const syncedDocMapRef = useRef(syncedDocMap);
+  syncedDocMapRef.current = syncedDocMap;
 
   const allRows = useMemo(
     () => mergeRecordsWithOverrides(baselineRows, cloudOverrides),
@@ -251,10 +404,70 @@ export default function App() {
     [allRows, filters],
   );
 
+  const monthScopedRows = useMemo(
+    () =>
+      filters.monthKey === 'ALL'
+        ? allRows
+        : allRows.filter((row) => row.monthKey === filters.monthKey),
+    [allRows, filters.monthKey],
+  );
+
+  const kpiCounts = useMemo(
+    () => computeKpiCounts(monthScopedRows),
+    [monthScopedRows],
+  );
+
   const monthlySummaries = useMemo(
     () => computeMonthlySummaries(allRows),
     [allRows],
   );
+
+  const handleSelectKpi = useCallback((key: KpiFilterKey) => {
+    setFilters((prev) => {
+      if (key === 'all') {
+        return {
+          ...prev,
+          resultFilter: 'ALL',
+          readerFilter: 'ALL',
+          onlyWithNotes: false,
+        };
+      }
+      if (key === 'r1') {
+        const nextReader = prev.readerFilter === 'ONLY_R1' ? 'ALL' : 'ONLY_R1';
+        return {
+          ...prev,
+          readerFilter: nextReader,
+          resultFilter: 'ALL',
+          onlyWithNotes: false,
+        };
+      }
+      if (key === 'r2') {
+        const nextReader = prev.readerFilter === 'ONLY_R2' ? 'ALL' : 'ONLY_R2';
+        return {
+          ...prev,
+          readerFilter: nextReader,
+          resultFilter: 'ALL',
+          onlyWithNotes: false,
+        };
+      }
+      if (key === 'pending') {
+        const nextResult =
+          prev.resultFilter === 'OKUMA BEKLİYOR' ? 'ALL' : 'OKUMA BEKLİYOR';
+        return {
+          ...prev,
+          resultFilter: nextResult,
+          readerFilter: 'ALL',
+          onlyWithNotes: false,
+        };
+      }
+      return {
+        ...prev,
+        onlyWithNotes: !prev.onlyWithNotes,
+        resultFilter: 'ALL',
+        readerFilter: 'ALL',
+      };
+    });
+  }, []);
 
   const requestLoginFor = useCallback(
     (reason: string, action: PendingAction | null) => {
@@ -267,6 +480,8 @@ export default function App() {
 
   const executeToggleReader = useCallback(
     async (row: ReadingRow, readerIndex: 1 | 2, activeSession: AccessSession) => {
+      const prevReader1 = row.reader1;
+      const prevReader2 = row.reader2;
       const prevStatus = readerIndex === 1 ? row.reader1 : row.reader2;
       const nextReader1 =
         readerIndex === 1 ? toggleReaderStatus(row.reader1) : row.reader1;
@@ -293,13 +508,61 @@ export default function App() {
           note: row.note,
           isCustom: row.isCustom,
           isDeleted: false,
-          existingDoc: syncedDocMap.get(row.id),
+          existingDoc: syncedDocMapRef.current.get(row.id),
           changedFields: [readerIndex === 1 ? 'reader1' : 'reader2'],
           action,
           previousValue: `${readerIndex}. Okuyucu: ${prevStatus}`,
           newValue: `${readerIndex}. Okuyucu: ${nextStatus}`,
           summary,
           session: activeSession,
+        });
+
+        showToast({
+          message: `${row.plate} · ${readerIndex}. Okuyucu: ${nextStatus}`,
+          undoLabel: 'Geri Al',
+          onUndo: async () => {
+            setUndoBusy(true);
+            try {
+              const latestDoc = syncedDocMapRef.current.get(row.id);
+              await saveReadingWithLog({
+                workspaceId: DEFAULT_WORKSPACE_ID,
+                readingId: row.id,
+                monthKey: row.monthKey,
+                monthLabel: row.monthLabel,
+                plate: row.plate,
+                reader1: prevReader1,
+                reader2: prevReader2,
+                note: row.note,
+                isCustom: row.isCustom,
+                isDeleted: false,
+                existingDoc: latestDoc ?? {
+                  id: row.id,
+                  workspaceId: DEFAULT_WORKSPACE_ID,
+                  monthKey: row.monthKey,
+                  monthLabel: row.monthLabel,
+                  plate: row.plate,
+                  reader1: nextReader1,
+                  reader2: nextReader2,
+                  note: row.note,
+                  isCustom: row.isCustom,
+                  isDeleted: false,
+                  userId: activeSession.userId,
+                  updatedByName: activeSession.username,
+                },
+                changedFields: [readerIndex === 1 ? 'reader1' : 'reader2'],
+                action,
+                previousValue: `${readerIndex}. Okuyucu: ${nextStatus}`,
+                newValue: `${readerIndex}. Okuyucu: ${prevStatus} (Geri Al)`,
+                summary: `${readerIndex}. Okuyucu değişikliği geri alındı (${prevStatus})`,
+                session: activeSession,
+              });
+              dismissToast();
+            } catch {
+              setBannerError('İşlem geri alınamadı. Bağlantıyı kontrol edin.');
+            } finally {
+              setUndoBusy(false);
+            }
+          },
         });
       } catch {
         setBannerError(
@@ -310,7 +573,7 @@ export default function App() {
         setBusyRowId(null);
       }
     },
-    [syncedDocMap],
+    [showToast, dismissToast],
   );
 
   const handleLoginSuccess = useCallback(
@@ -403,7 +666,7 @@ export default function App() {
           note,
           isCustom: row.isCustom,
           isDeleted: false,
-          existingDoc: syncedDocMap.get(row.id),
+          existingDoc: syncedDocMapRef.current.get(row.id),
           changedFields: ['note'],
           action: 'NOTE_UPDATED',
           previousValue: prevNote,
@@ -411,11 +674,16 @@ export default function App() {
           summary,
           session,
         });
+        showToast({
+          message: note
+            ? `${row.plate} satır notu kaydedildi`
+            : `${row.plate} satır notu temizlendi`,
+        });
       } finally {
         setIsSaving(false);
       }
     },
-    [session, syncedDocMap],
+    [session, showToast],
   );
 
   const handleOpenDeleteVehicle = useCallback(
@@ -439,8 +707,29 @@ export default function App() {
         await deleteVehicleBatchWithLog({
           workspaceId: DEFAULT_WORKSPACE_ID,
           targets,
-          existingDocsMap: syncedDocMap,
+          existingDocsMap: syncedDocMapRef.current,
           session,
+        });
+
+        const plate = targets[0].plate;
+        showToast({
+          message: `${plate} (${targets.length} kayıt) silindi`,
+          undoLabel: 'Geri Al',
+          onUndo: async () => {
+            setUndoBusy(true);
+            try {
+              await restoreDeletedTargetsWithLog({
+                workspaceId: DEFAULT_WORKSPACE_ID,
+                targets,
+                session,
+              });
+              dismissToast();
+            } catch {
+              setBannerError('Silinen kayıtlar geri yüklenemedi.');
+            } finally {
+              setUndoBusy(false);
+            }
+          },
         });
       } catch {
         setBannerError('Araç silinirken veritabanı hatası oluştu.');
@@ -450,7 +739,7 @@ export default function App() {
         setBusyRowId(null);
       }
     },
-    [session, syncedDocMap],
+    [session, showToast, dismissToast],
   );
 
   const handleOpenAddPlate = useCallback(() => {
@@ -491,14 +780,17 @@ export default function App() {
             monthLabel: m.label,
             plate,
           })),
-          existingDocsMap: syncedDocMap,
+          existingDocsMap: syncedDocMapRef.current,
           session,
+        });
+        showToast({
+          message: `${plate} (${monthsToAdd.length} dönem) eklendi`,
         });
       } finally {
         setIsSaving(false);
       }
     },
-    [existingIds, session, syncedDocMap],
+    [existingIds, session, showToast],
   );
 
   const handleExport = useCallback(
@@ -519,20 +811,23 @@ export default function App() {
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
+      showToast({ message: `${payload.filename} indirildi` });
     },
-    [filteredRows, filters.monthKey],
+    [filteredRows, filters.monthKey, showToast],
   );
 
   const syncStatusText = bannerError
     ? 'Veritabanı senkronizasyonu başarısız'
-    : !cloudReady
-      ? 'Veritabanına bağlanılıyor...'
-      : isSaving
-        ? 'Veritabanına kaydediliyor...'
-        : 'Veritabanı senkronizasyonu yapıldı';
+    : isOffline
+      ? 'Çevrimdışı önbellek aktif'
+      : !cloudReady
+        ? 'Veritabanına bağlanılıyor...'
+        : isSaving
+          ? 'Veritabanına kaydediliyor...'
+          : 'Veritabanı senkronizasyonu yapıldı';
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-300 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors">
+    <div className="min-h-screen flex flex-col bg-[var(--surface-base)] text-[var(--ink-primary)] transition-colors">
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -549,11 +844,27 @@ export default function App() {
         }}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-1.5 space-y-5">
+      {isOffline && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="offline-banner"
+          className="border-b border-amber-500/50 bg-amber-500/15 text-[var(--ink-primary)] px-4 sm:px-6 lg:px-8 py-1.5"
+        >
+          <div className="max-w-7xl mx-auto flex items-center gap-2 text-xs font-medium">
+            <span className="inline-flex text-amber-700 dark:text-amber-400">
+              <AppIcon name="wifiOff" />
+            </span>
+            <span>Çevrimdışı mod — değişiklikler senkronize edilecek</span>
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-1.5 space-y-2.5">
         {bannerError && (
           <div
             role="alert"
-            className="flex items-center justify-between gap-4 px-4 py-3 text-xs sm:text-sm rounded-xl border border-rose-400/70 dark:border-rose-800 bg-rose-100 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200"
+            className="flex items-center justify-between gap-4 px-3 py-2 text-xs sm:text-sm rounded-[2px] border border-rose-500/70 dark:border-rose-800 bg-rose-100 dark:bg-rose-950/60 text-rose-900 dark:text-rose-200"
           >
             <span>{bannerError}</span>
             <button
@@ -572,26 +883,37 @@ export default function App() {
           onResetFilters={() => setFilters(DEFAULT_FILTERS)}
           isDark={isDark}
           onToggleTheme={() => setIsDark((prev) => !prev)}
+          palette={palette}
+          onPaletteChange={setPalette}
           onOpenAddPlate={handleOpenAddPlate}
           canDeleteVehicles={isFarisDeleteAllowed}
           onOpenDeleteVehicle={() => handleOpenDeleteVehicle()}
           onExport={handleExport}
           syncStatusText={syncStatusText}
           isSyncError={Boolean(bannerError)}
-          isLiveSynced={cloudReady}
+          isLiveSynced={cloudReady && !isOffline}
           showTableControls={activeTab === 'table'}
+          searchInputRef={searchInputRef}
         />
 
         {activeTab === 'table' && (
-          <TrackerTable
-            rows={filteredRows}
-            onToggleReader={handleToggleReader}
-            onOpenNote={handleOpenNote}
-            canDeleteVehicles={isFarisDeleteAllowed}
-            onOpenDeleteVehicle={(row) => handleOpenDeleteVehicle(row)}
-            onResetFilters={() => setFilters(DEFAULT_FILTERS)}
-            busyRowId={busyRowId}
-          />
+          <div className="space-y-2">
+            <CompactKpiBar
+              counts={kpiCounts}
+              filters={filters}
+              onSelectKpi={handleSelectKpi}
+            />
+            <TrackerTable
+              rows={filteredRows}
+              isLoading={!cloudReady}
+              onToggleReader={handleToggleReader}
+              onOpenNote={handleOpenNote}
+              canDeleteVehicles={isFarisDeleteAllowed}
+              onOpenDeleteVehicle={(row) => handleOpenDeleteVehicle(row)}
+              onResetFilters={() => setFilters(DEFAULT_FILTERS)}
+              busyRowId={busyRowId}
+            />
+          </div>
         )}
 
         {activeTab === 'summary' && (
@@ -616,12 +938,23 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-400/80 dark:border-slate-800 bg-slate-200 dark:bg-slate-900 py-4 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-400">
+      <footer
+        style={{
+          paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))',
+        }}
+        className="border-t border-[var(--border-hairline)] bg-[var(--surface-card)] pt-3 px-4 sm:px-6 lg:px-8"
+      >
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
           <span>FASDAT-ENLOG DataLogger Takip · Aralık 2026 – Kasım 2027</span>
           <span>Aylık Hedef: Araç başına 2 okuma</span>
         </div>
       </footer>
+
+      <ToastBanner
+        toast={toast}
+        onDismiss={dismissToast}
+        undoBusy={undoBusy}
+      />
 
       <LoginModal
         isOpen={isLoginOpen}

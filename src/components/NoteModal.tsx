@@ -19,16 +19,31 @@ export function NoteModal({ row, onClose, onSave }: NoteModalProps) {
     setError(null);
   }, [row]);
 
+  useEffect(() => {
+    if (!row) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !saving) onClose();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [row, saving, onClose]);
+
   if (!row) return null;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!row) return;
+    if (!row || saving) return;
 
     const trimmed = noteText.trim();
     const validationErr = validateNote(trimmed);
     if (validationErr) {
       setError(validationErr);
+      return;
+    }
+
+    // Deduplicate redundant Firestore write when note content has not changed
+    if (trimmed === row.note.trim()) {
+      onClose();
       return;
     }
 
@@ -47,21 +62,21 @@ export function NoteModal({ row, onClose, onSave }: NoteModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55"
       role="dialog"
       aria-modal="true"
       aria-labelledby="note-modal-title"
     >
-      <div className="w-full max-w-md bg-slate-200 dark:bg-slate-900 border border-slate-400/80 dark:border-slate-800 rounded-xl shadow-xl overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-400/80 dark:border-slate-800 flex items-center justify-between">
+      <div className="w-full max-w-md bg-[var(--surface-card)] border border-[var(--border-hairline)] rounded-[2px] overflow-hidden">
+        <div className="px-4 py-3 border-b border-[var(--border-hairline)] flex items-center justify-between">
           <div>
             <h2
               id="note-modal-title"
-              className="text-base font-semibold text-slate-900 dark:text-slate-100"
+              className="text-base font-semibold text-[var(--ink-primary)]"
             >
               Satır Notu
             </h2>
-            <p className="text-xs text-slate-700 dark:text-slate-400 mt-0.5 font-mono-tabular">
+            <p className="text-xs text-[var(--ink-muted)] mt-0.5 font-mono-tabular">
               {row.plate} · {row.monthLabel}
             </p>
           </div>
@@ -69,17 +84,17 @@ export function NoteModal({ row, onClose, onSave }: NoteModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Kapat"
-            className="p-1.5 text-base rounded-md text-slate-600 hover:bg-slate-300/70 dark:text-slate-400 dark:hover:bg-slate-800 transition-colors"
+            className="p-1.5 text-base rounded-[2px] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-primary)] transition-colors"
           >
             <AppIcon name="close" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 space-y-3">
           <div className="space-y-1.5">
             <label
               htmlFor="row-note-input"
-              className="block text-xs font-medium text-slate-800 dark:text-slate-300"
+              className="block text-xs font-medium text-[var(--ink-secondary)]"
             >
               Açıklama (Opsiyonel)
             </label>
@@ -94,15 +109,15 @@ export function NoteModal({ row, onClose, onSave }: NoteModalProps) {
               }}
               placeholder="Örn: Cihaz serviste, 2. okuma haftaya alınacak."
               autoFocus
-              className="w-full px-3 py-2 text-sm rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/60 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder:text-slate-600 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-sky-700 resize-none"
+              className="w-full px-3 py-2 text-sm rounded-[2px] border border-[var(--border-hairline)] bg-[var(--surface-input)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none resize-none"
             />
-            <p className="text-right text-xs text-slate-600 dark:text-slate-500 tabular-nums">
+            <p className="text-right text-xs text-[var(--ink-muted)] tabular-nums">
               {noteText.length}/{NOTE_MAX_LENGTH}
             </p>
           </div>
 
           {error && (
-            <p className="text-xs font-medium text-rose-800 dark:text-rose-400">
+            <p className="text-xs font-medium text-rose-700 dark:text-rose-400">
               {error}
             </p>
           )}
@@ -111,14 +126,14 @@ export function NoteModal({ row, onClose, onSave }: NoteModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-medium rounded-lg border border-slate-400/80 dark:border-slate-700 bg-slate-300/70 dark:bg-transparent text-slate-800 dark:text-slate-300 hover:bg-slate-300 dark:hover:bg-slate-800 transition-colors"
+              className="px-3.5 py-2 text-xs font-medium rounded-[2px] border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--surface-hover)] transition-colors"
             >
               Vazgeç
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-4 py-2 text-xs font-medium rounded-lg bg-sky-800 text-slate-100 hover:bg-sky-900 dark:bg-sky-700 dark:text-slate-100 dark:hover:bg-sky-600 transition-colors disabled:opacity-50"
+              className="px-3.5 py-2 text-xs font-medium rounded-[2px] bg-[var(--accent)] text-[var(--accent-contrast)] hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
             >
               {saving ? 'Kaydediliyor...' : 'Kaydet'}
             </button>

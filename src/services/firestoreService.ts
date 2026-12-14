@@ -662,3 +662,62 @@ export async function deleteVehicleBatchWithLog(params: {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+export async function restoreDeletedTargetsWithLog(params: {
+  workspaceId: string;
+  targets: ReadingRow[];
+  session: AccessSession;
+}): Promise<void> {
+  if (params.targets.length === 0) return;
+
+  const path = `workspaces/${params.workspaceId}/readings`;
+  const batch = writeBatch(db);
+
+  for (const row of params.targets) {
+    const readingRef = doc(
+      db,
+      'workspaces',
+      params.workspaceId,
+      'readings',
+      row.id,
+    );
+    batch.update(readingRef, {
+      isDeleted: false,
+      userId: params.session.userId,
+      updatedByName: params.session.username,
+      authHash: params.session.authHash,
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  const first = params.targets[0];
+  const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const logRef = doc(db, 'logs', logId);
+  const summary =
+    params.targets.length === 1
+      ? `${first.plate} (${first.monthLabel}) silme işlemi geri alındı`
+      : `${first.plate} aracının ${params.targets.length} aylık kaydı geri yüklendi`;
+
+  batch.set(logRef, {
+    id: logId,
+    workspaceId: params.workspaceId,
+    readingId: first.id,
+    plate: first.plate,
+    monthLabel: params.targets.length === 1 ? first.monthLabel : 'Tüm Dönem',
+    action: 'PLATE_ADDED',
+    previousValue: 'Silindi',
+    newValue: 'Aktif Kayıt (Geri Al)',
+    summary: summary.slice(0, 200),
+    userId: params.session.userId,
+    userName: params.session.username,
+    authHash: params.session.authHash,
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+

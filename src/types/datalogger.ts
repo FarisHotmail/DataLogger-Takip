@@ -100,6 +100,15 @@ export interface FilterState {
   monthKey: string; // 'ALL' or YYYY-MM
   resultFilter: 'ALL' | MonthlyResult;
   readerFilter: 'ALL' | 'ONLY_R1' | 'ONLY_R2' | 'NONE';
+  onlyWithNotes?: boolean;
+}
+
+export interface KpiCounts {
+  total: number;
+  reader1Done: number;
+  reader2Done: number;
+  pendingRows: number;
+  withNotes: number;
 }
 
 export interface OverallStats {
