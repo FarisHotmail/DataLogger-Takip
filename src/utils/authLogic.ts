@@ -173,6 +173,13 @@ export function verifyUserCredentials(
     };
   }
 
+  if (account.isActive === false) {
+    return {
+      ok: false,
+      error: 'Bu kullanıcı hesabı yönetici tarafından askıya alınmıştır.',
+    };
+  }
+
   const digest = sha256Hex(passwordRaw);
   if (digest !== account.passwordHash) {
     return {
@@ -187,6 +194,7 @@ export function verifyUserCredentials(
       userId: account.id,
       username: account.username,
       role: account.role,
+      isActive: true,
       authHash: digest,
       loggedInAtIso: new Date().toISOString(),
     },
@@ -224,21 +232,75 @@ export function validatePasswordChange(
   return { ok: true, newHash: sha256Hex(newPassword) };
 }
 
-const ADMIN_USER_IDS = new Set(['faris', 'ibrahim']);
+export function validateManagedPasswordReset(
+  newPassword: string,
+  confirmPassword: string,
+): ValidatePasswordChangeResult {
+  if (!newPassword || newPassword.trim().length === 0) {
+    return { ok: false, error: 'Yeni şifre boş bırakılamaz.' };
+  }
+  if (newPassword.length > 80) {
+    return { ok: false, error: 'Yeni şifre en fazla 80 karakter olabilir.' };
+  }
+  if (newPassword !== confirmPassword) {
+    return { ok: false, error: 'Yeni şifre tekrarı uyuşmuyor.' };
+  }
+  return { ok: true, newHash: sha256Hex(newPassword) };
+}
+
+const FARIS_MANAGED_IDS = ['salim', 'emre', 'yucel', 'ibrahim'] as const;
+const IBRAHIM_MANAGED_IDS = ['salim', 'emre', 'yucel'] as const;
+
+export function getManagedUserIds(session: AccessSession | null): string[] {
+  if (!session || session.isActive === false || session.role !== 'admin') {
+    return [];
+  }
+  if (session.userId === 'faris') {
+    return [...FARIS_MANAGED_IDS];
+  }
+  if (session.userId === 'ibrahim') {
+    return [...IBRAHIM_MANAGED_IDS];
+  }
+  return [];
+}
+
+export function canManageTargetUser(
+  session: AccessSession | null,
+  targetUserId: string,
+): boolean {
+  return getManagedUserIds(session).includes(targetUserId);
+}
+
+export function canManageAnyUser(session: AccessSession | null): boolean {
+  return getManagedUserIds(session).length > 0;
+}
 
 export function canViewActivityLogs(session: AccessSession | null): boolean {
   return Boolean(
-    session && ADMIN_USER_IDS.has(session.userId) && session.role === 'admin',
+    session && session.isActive !== false && session.role === 'admin',
   );
 }
 
 export function canDeleteVehicles(session: AccessSession | null): boolean {
   return Boolean(
-    session && ADMIN_USER_IDS.has(session.userId) && session.role === 'admin',
+    session && session.isActive !== false && session.role === 'admin',
   );
 }
 
-export function getUserPermissionLabel(role: UserRole): string {
+export function getUserPermissionLabel(
+  role: UserRole,
+  userId?: string,
+  isActive = true,
+): string {
+  if (!isActive) {
+    return 'Askıya Alındı (Erişim Kapalı)';
+  }
+  if (userId === 'faris') {
+    return 'Ana Yönetici (salim, emre, yücel, ibrahim Üzerinde Tam Yetki)';
+  }
+  if (userId === 'ibrahim' && role === 'admin') {
+    return 'Yönetici (salim, emre, yücel Üzerinde Tam Yetki)';
+  }
   return role === 'admin'
     ? 'Yönetici (Okuma/Düzenleme, Araç Silme, İşlem Logları)'
     : 'Kullanıcı (Okuma/Düzenleme)';
@@ -249,6 +311,7 @@ export function getInitialRegisteredUsers(): RegisteredUserSummary[] {
     id,
     username,
     role,
+    isActive: true,
   }));
 }
 

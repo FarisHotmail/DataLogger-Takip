@@ -9,6 +9,8 @@ export interface UserAccountDoc {
   username: string;
   passwordHash: string;
   role: UserRole;
+  isActive?: boolean;
+  lastLogId?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -17,12 +19,14 @@ export interface RegisteredUserSummary {
   id: string;
   username: string;
   role: UserRole;
+  isActive: boolean;
 }
 
 export interface AccessSession {
   userId: string;
   username: string;
   role: UserRole;
+  isActive?: boolean;
   authHash: string;
   loggedInAtIso: string;
 }
@@ -30,6 +34,7 @@ export interface AccessSession {
 export type ActivityAction =
   | 'SESSION_UNLOCKED'
   | 'PASSWORD_CHANGED'
+  | 'USER_UPDATED'
   | 'READER1_UPDATED'
   | 'READER2_UPDATED'
   | 'PLATE_ADDED'

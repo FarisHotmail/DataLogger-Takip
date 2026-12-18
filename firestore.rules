@@ -41,6 +41,7 @@ service cloud.firestore {
       return val is string && (
         val == 'SESSION_UNLOCKED' ||
         val == 'PASSWORD_CHANGED' ||
+        val == 'USER_UPDATED' ||
         val == 'READER1_UPDATED' ||
         val == 'READER2_UPDATED' ||
         val == 'PLATE_ADDED' ||
@@ -56,24 +57,42 @@ service cloud.firestore {
         isValidHash(authHash) &&
         exists(/databases/$(database)/documents/users/$(userId)) &&
         get(/databases/$(database)/documents/users/$(userId)).data.passwordHash == authHash &&
-        get(/databases/$(database)/documents/users/$(userId)).data.username == userName;
+        get(/databases/$(database)/documents/users/$(userId)).data.username == userName &&
+        get(/databases/$(database)/documents/users/$(userId)).data.get('isActive', true) == true;
     }
 
     function isAdminUser(userId, userName, authHash) {
       return isAuthorizedUser(userId, userName, authHash) &&
-        (userId == 'faris' || userId == 'ibrahim') &&
         get(/databases/$(database)/documents/users/$(userId)).data.role == 'admin';
+    }
+
+    // Hierarchical management authority:
+    // - faris has full authority over salim, emre, yucel, and ibrahim
+    // - ibrahim (while active admin) has full authority over salim, emre, and yucel
+    function canActorManageUser(actorId, targetUserId) {
+      return (
+        actorId == 'faris' &&
+        get(/databases/$(database)/documents/users/faris).data.role == 'admin' &&
+        targetUserId in ['salim', 'emre', 'yucel', 'ibrahim']
+      ) || (
+        actorId == 'ibrahim' &&
+        get(/databases/$(database)/documents/users/ibrahim).data.role == 'admin' &&
+        targetUserId in ['salim', 'emre', 'yucel']
+      );
     }
 
     // --- Validation Blueprints ---
     function isValidUserDoc(data, userId) {
       return data.keys().hasAll(['id', 'username', 'passwordHash', 'role', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'username', 'passwordHash', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'username', 'passwordHash', 'role', 'isActive', 'lastLogId', 'createdAt', 'updatedAt']) &&
         data.id == userId &&
         isValidUserId(data.id) &&
         data.username is string && data.username.size() >= 2 && data.username.size() <= 32 &&
         isValidHash(data.passwordHash) &&
         data.role is string && (data.role == 'admin' || data.role == 'user') &&
+        (!('isActive' in data) || data.isActive is bool) &&
+        (!('lastLogId' in data) || (isValidId(data.lastLogId) && data.lastLogId.size() <= 80)) &&
+        (userId != 'faris' || (data.role == 'admin' && (!('isActive' in data) || data.isActive == true))) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
@@ -88,6 +107,31 @@ service cloud.firestore {
           (userId == 'emre' && data.username == 'emre' && data.role == 'user' && data.passwordHash == '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b') ||
           (userId == 'yucel' && data.username == 'yücel' && data.role == 'user' && data.passwordHash == '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b') ||
           (userId == 'ibrahim' && data.username == 'ibrahim' && data.role == 'admin' && data.passwordHash == '6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b')
+        );
+    }
+
+    function isValidUserUpdateWithAudit(userId) {
+      let logId = incoming().lastLogId;
+      let logDoc = getAfter(/databases/$(database)/documents/logs/$(logId)).data;
+      return 'lastLogId' in incoming() &&
+        existsAfter(/databases/$(database)/documents/logs/$(logId)) &&
+        isValidLogEntry(logDoc, logId) &&
+        (
+          (
+            // Self password change (active user updating only own passwordHash)
+            logDoc.userId == userId &&
+            logDoc.action == 'PASSWORD_CHANGED' &&
+            existing().get('isActive', true) == true &&
+            incoming().role == existing().role &&
+            incoming().get('isActive', true) == existing().get('isActive', true) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'lastLogId', 'updatedAt'])
+          ) ||
+          (
+            // Hierarchical manager update (faris -> salim/emre/yucel/ibrahim, ibrahim -> salim/emre/yucel)
+            logDoc.action == 'USER_UPDATED' &&
+            canActorManageUser(logDoc.userId, userId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'role', 'isActive', 'lastLogId', 'updatedAt'])
+          )
         );
     }
 
@@ -163,18 +207,7 @@ service cloud.firestore {
         incoming().id == existing().id &&
         incoming().username == existing().username &&
         incoming().createdAt == existing().createdAt &&
-        (
-          (
-            incoming().role == existing().role &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['passwordHash', 'updatedAt'])
-          ) ||
-          (
-            userId == 'ibrahim' &&
-            incoming().role == 'admin' &&
-            incoming().passwordHash == existing().passwordHash &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'updatedAt'])
-          )
-        );
+        isValidUserUpdateWithAudit(userId);
 
       allow delete: if false;
     }
@@ -232,6 +265,7 @@ service cloud.firestore {
         (
           incoming().action == 'SESSION_UNLOCKED' ||
           incoming().action == 'PASSWORD_CHANGED' ||
+          incoming().action == 'USER_UPDATED' ||
           existsAfter(/databases/$(database)/documents/workspaces/$(incoming().workspaceId)/readings/$(incoming().readingId))
         );
 

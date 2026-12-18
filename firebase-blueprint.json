@@ -25,6 +25,14 @@
           "type": "string",
           "enum": ["admin", "user"]
         },
+        "isActive": {
+          "type": "boolean"
+        },
+        "lastLogId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 80
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -169,6 +177,7 @@
           "enum": [
             "SESSION_UNLOCKED",
             "PASSWORD_CHANGED",
+            "USER_UPDATED",
             "READER1_UPDATED",
             "READER2_UPDATED",
             "PLATE_ADDED",

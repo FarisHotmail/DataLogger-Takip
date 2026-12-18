@@ -2,7 +2,11 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { MONTHS } from '../data/seedData';
 import type { ExportFormat, FilterState, MonthlyResult } from '../types/datalogger';
 import { ICON_PACKS, type IconPackId } from '../utils/iconRegistry';
-import { PALETTE_OPTIONS, type PaletteId } from '../utils/themeLogic';
+import {
+  DARK_DAISY_THEME_OPTIONS,
+  LIGHT_DAISY_THEME_OPTIONS,
+  type DaisyThemeId,
+} from '../utils/themeLogic';
 import { AppIcon, useIconPack } from './AppIcon';
 
 interface ToolbarProps {
@@ -11,8 +15,8 @@ interface ToolbarProps {
   onResetFilters: () => void;
   isDark: boolean;
   onToggleTheme: () => void;
-  palette: PaletteId;
-  onPaletteChange: (next: PaletteId) => void;
+  theme: DaisyThemeId;
+  onThemeChange: (next: DaisyThemeId) => void;
   onOpenAddPlate: () => void;
   canDeleteVehicles: boolean;
   onOpenDeleteVehicle: () => void;
@@ -45,8 +49,8 @@ export function Toolbar({
   onResetFilters,
   isDark,
   onToggleTheme,
-  palette,
-  onPaletteChange,
+  theme,
+  onThemeChange,
   onOpenAddPlate,
   canDeleteVehicles,
   onOpenDeleteVehicle,
@@ -117,26 +121,45 @@ export function Toolbar({
         <div className="flex flex-wrap items-center gap-1.5">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs sm:text-sm font-medium rounded-[2px] border border-[var(--border-hairline)] bg-[var(--surface-subtle)] text-[var(--ink-primary)] whitespace-nowrap shrink-0">
             <AppIcon name="swatch" />
-            <label htmlFor="palette-select" className="sr-only">
-              Renk Paleti
+            <label htmlFor="theme-select" className="sr-only">
+              DaisyUI Tema Seçin
             </label>
             <select
-              id="palette-select"
-              data-testid="palette-select"
-              aria-label="Renk Paleti"
-              value={palette}
-              onChange={(e) => onPaletteChange(e.target.value as PaletteId)}
+              id="theme-select"
+              data-testid="theme-select"
+              aria-label="Tema Seçin"
+              value={theme}
+              onChange={(e) => onThemeChange(e.target.value as DaisyThemeId)}
               className="bg-transparent text-[var(--ink-primary)] focus:outline-none cursor-pointer"
             >
-              {PALETTE_OPTIONS.map((opt) => (
-                <option
-                  key={opt.id}
-                  value={opt.id}
-                  className="bg-[var(--surface-card)] text-[var(--ink-primary)]"
-                >
-                  {opt.label}
-                </option>
-              ))}
+              <optgroup
+                label={`Açık Temalar (${LIGHT_DAISY_THEME_OPTIONS.length})`}
+                className="bg-[var(--surface-card)] text-[var(--ink-primary)]"
+              >
+                {LIGHT_DAISY_THEME_OPTIONS.map((opt) => (
+                  <option
+                    key={opt.id}
+                    value={opt.id}
+                    className="bg-[var(--surface-card)] text-[var(--ink-primary)]"
+                  >
+                    {opt.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup
+                label={`Koyu Temalar (${DARK_DAISY_THEME_OPTIONS.length})`}
+                className="bg-[var(--surface-card)] text-[var(--ink-primary)]"
+              >
+                {DARK_DAISY_THEME_OPTIONS.map((opt) => (
+                  <option
+                    key={opt.id}
+                    value={opt.id}
+                    className="bg-[var(--surface-card)] text-[var(--ink-primary)]"
+                  >
+                    {opt.label}
+                  </option>
+                ))}
+              </optgroup>
             </select>
           </div>
 

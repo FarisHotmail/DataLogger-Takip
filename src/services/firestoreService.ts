@@ -26,6 +26,7 @@ import type {
 } from '../types/datalogger';
 import {
   canDeleteVehicles,
+  canManageTargetUser,
   getInitialRegisteredUsers,
   INITIAL_USERS,
   toUserDocId,
@@ -93,17 +94,8 @@ export function ensureInitialUsersSeeded(): Promise<void> {
             username: user.username,
             passwordHash: user.passwordHash,
             role: user.role,
+            isActive: true,
             createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } else if (
-          user.id === 'ibrahim' &&
-          user.role === 'admin' &&
-          snap.data().role !== 'admin'
-        ) {
-          hasWrites = true;
-          batch.update(userRef, {
-            role: 'admin',
             updatedAt: serverTimestamp(),
           });
         }
@@ -136,6 +128,7 @@ export async function fetchRegisteredUsersSummary(): Promise<RegisteredUserSumma
           id: fallback.id,
           username: fallback.username,
           role: fallback.role,
+          isActive: true,
         };
       }
       const d = snap.data();
@@ -143,11 +136,39 @@ export async function fetchRegisteredUsersSummary(): Promise<RegisteredUserSumma
         id: typeof d.id === 'string' ? d.id : fallback.id,
         username: typeof d.username === 'string' ? d.username : fallback.username,
         role: d.role === 'admin' || d.role === 'user' ? d.role : fallback.role,
+        isActive: d.isActive !== false,
       };
     });
   } catch {
     return getInitialRegisteredUsers();
   }
+}
+
+export function subscribeCurrentUserAccount(
+  userId: string,
+  onAccount: (account: UserAccountDoc | null) => void,
+): () => void {
+  const ref = doc(db, 'users', userId);
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onAccount(null);
+        return;
+      }
+      const d = snap.data();
+      onAccount({
+        id: d.id,
+        username: d.username,
+        passwordHash: d.passwordHash,
+        role: d.role === 'admin' || d.role === 'user' ? d.role : 'user',
+        isActive: d.isActive !== false,
+      });
+    },
+    () => {
+      // Non-fatal if offline; cached state remains intact
+    },
+  );
 }
 
 export async function authenticateUserWithFirestore(
@@ -166,11 +187,7 @@ export async function authenticateUserWithFirestore(
   try {
     let snap = await getDoc(userRef);
     const expectedSeed = INITIAL_USERS.find((u) => u.id === userId);
-    if (
-      expectedSeed &&
-      (!snap.exists() ||
-        (expectedSeed.role === 'admin' && snap.data().role !== 'admin'))
-    ) {
+    if (expectedSeed && !snap.exists()) {
       await ensureInitialUsersSeeded();
       snap = await getDoc(userRef);
     }
@@ -185,6 +202,7 @@ export async function authenticateUserWithFirestore(
       username: d.username,
       passwordHash: d.passwordHash,
       role: d.role,
+      isActive: d.isActive !== false,
     };
     return verifyUserCredentials(usernameRaw, passwordRaw, account);
   } catch (error) {
@@ -198,41 +216,118 @@ export async function changeUserPasswordWithLog(
 ): Promise<AccessSession> {
   const userPath = `users/${session.userId}`;
   const userRef = doc(db, 'users', session.userId);
-
-  try {
-    await updateDoc(userRef, {
-      passwordHash: newHash,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, userPath);
-  }
-
   const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const logRef = doc(db, 'logs', logId);
+
+  const batch = writeBatch(db);
+  batch.update(userRef, {
+    passwordHash: newHash,
+    lastLogId: logId,
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(logRef, {
+    id: logId,
+    workspaceId: DEFAULT_WORKSPACE_ID,
+    readingId: 'ACCOUNT',
+    plate: 'HESAP',
+    monthLabel: 'Genel',
+    action: 'PASSWORD_CHANGED',
+    previousValue: '***',
+    newValue: 'Güncellendi',
+    summary: `${session.username} kendi şifresini değiştirdi`,
+    userId: session.userId,
+    userName: session.username,
+    authHash: session.authHash,
+    createdAt: serverTimestamp(),
+  });
+
   try {
-    await setDoc(logRef, {
-      id: logId,
-      workspaceId: DEFAULT_WORKSPACE_ID,
-      readingId: 'ACCOUNT',
-      plate: 'HESAP',
-      monthLabel: 'Genel',
-      action: 'PASSWORD_CHANGED',
-      previousValue: '***',
-      newValue: 'Güncellendi',
-      summary: `${session.username} kendi şifresini değiştirdi`,
-      userId: session.userId,
-      userName: session.username,
-      authHash: newHash,
-      createdAt: serverTimestamp(),
-    });
+    await batch.commit();
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `logs/${logId}`);
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
   }
 
   return {
     ...session,
     authHash: newHash,
+  };
+}
+
+export async function manageUserAccountWithLog(params: {
+  session: AccessSession;
+  target: RegisteredUserSummary;
+  nextRole: 'admin' | 'user';
+  nextIsActive: boolean;
+  nextPasswordHash?: string;
+}): Promise<RegisteredUserSummary> {
+  const { session, target, nextRole, nextIsActive, nextPasswordHash } = params;
+  if (!canManageTargetUser(session, target.id)) {
+    throw new Error('Bu kullanıcı üzerinde değişiklik yapma yetkiniz yok.');
+  }
+
+  const userPath = `users/${target.id}`;
+  const userRef = doc(db, 'users', target.id);
+  const logId = `log_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+  const logRef = doc(db, 'logs', logId);
+
+  const changes: string[] = [];
+  const prevParts: string[] = [];
+  const nextParts: string[] = [];
+
+  if (nextRole !== target.role) {
+    changes.push(`yetki ${nextRole === 'admin' ? 'Yönetici' : 'Kullanıcı'}`);
+    prevParts.push(target.role === 'admin' ? 'Yönetici' : 'Kullanıcı');
+    nextParts.push(nextRole === 'admin' ? 'Yönetici' : 'Kullanıcı');
+  }
+  if (nextIsActive !== target.isActive) {
+    changes.push(`durum ${nextIsActive ? 'Aktif' : 'Askıda'}`);
+    prevParts.push(target.isActive ? 'Aktif' : 'Askıda');
+    nextParts.push(nextIsActive ? 'Aktif' : 'Askıda');
+  }
+  if (nextPasswordHash) {
+    changes.push('şifre sıfırlandı');
+    prevParts.push('Şifre: ***');
+    nextParts.push('Şifre: Yeni');
+  }
+
+  const updatePayload: Record<string, unknown> = {
+    role: nextRole,
+    isActive: nextIsActive,
+    lastLogId: logId,
+    updatedAt: serverTimestamp(),
+  };
+  if (nextPasswordHash) {
+    updatePayload.passwordHash = nextPasswordHash;
+  }
+
+  const batch = writeBatch(db);
+  batch.update(userRef, updatePayload);
+  batch.set(logRef, {
+    id: logId,
+    workspaceId: DEFAULT_WORKSPACE_ID,
+    readingId: 'ACCOUNT',
+    plate: target.id.toUpperCase(),
+    monthLabel: 'Kullanıcı Yetkisi',
+    action: 'USER_UPDATED',
+    previousValue: prevParts.length > 0 ? prevParts.join(', ') : 'Aynı',
+    newValue: nextParts.length > 0 ? nextParts.join(', ') : 'Güncellendi',
+    summary: `${session.username}, ${target.username} kullanıcısını güncelledi (${changes.join(', ') || 'kayıt yenilendi'})`,
+    userId: session.userId,
+    userName: session.username,
+    authHash: session.authHash,
+    createdAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  }
+
+  return {
+    ...target,
+    role: nextRole,
+    isActive: nextIsActive,
   };
 }
 

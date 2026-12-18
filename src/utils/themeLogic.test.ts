@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  DEFAULT_PALETTE,
-  isValidPalette,
+  DAISY_THEMES,
+  DARK_DAISY_THEME_OPTIONS,
+  DEFAULT_DARK_THEME,
+  DEFAULT_LIGHT_THEME,
+  isDarkDaisyTheme,
   isValidTheme,
-  PALETTE_OPTIONS,
-  PALETTE_STORAGE_KEY,
-  readStoredPalette,
-  writeStoredPalette,
+  LIGHT_DAISY_THEME_OPTIONS,
+  readStoredTheme,
+  THEME_STORAGE_KEY,
+  writeStoredTheme,
   type ThemeStorageLike,
 } from './themeLogic';
 
@@ -21,25 +24,52 @@ function createMemoryStorage(): ThemeStorageLike {
   };
 }
 
-test('PALETTE_OPTIONS includes all 4 OKLCH palettes with valid IDs', () => {
-  assert.deepEqual(
-    PALETTE_OPTIONS.map((p) => p.id),
-    ['neutral', 'cobalt', 'warm', 'emerald'],
-  );
-  assert.equal(isValidPalette('cobalt'), true);
-  assert.equal(isValidPalette('invalid'), false);
-  assert.equal(isValidTheme('dark'), true);
-  assert.equal(isValidTheme('blue'), false);
+test('DAISY_THEMES exposes all 35 built-in DaisyUI themes across light and dark schemes', () => {
+  assert.equal(DAISY_THEMES.length, 35);
+  assert.equal(LIGHT_DAISY_THEME_OPTIONS.length, 21);
+  assert.equal(DARK_DAISY_THEME_OPTIONS.length, 14);
+
+  for (const required of [
+    'light',
+    'dark',
+    'cupcake',
+    'cyberpunk',
+    'synthwave',
+    'dracula',
+    'retro',
+    'caramellatte',
+  ]) {
+    assert.equal(isValidTheme(required), true);
+  }
+  assert.equal(isValidTheme('nonexistent-theme'), false);
 });
 
-test('readStoredPalette and writeStoredPalette handle persistence and invalid values safely', () => {
+test('isDarkDaisyTheme accurately classifies dark vs light DaisyUI themes', () => {
+  assert.equal(isDarkDaisyTheme('dark'), true);
+  assert.equal(isDarkDaisyTheme('synthwave'), true);
+  assert.equal(isDarkDaisyTheme('dracula'), true);
+  assert.equal(isDarkDaisyTheme('abyss'), true);
+
+  assert.equal(isDarkDaisyTheme('light'), false);
+  assert.equal(isDarkDaisyTheme('cupcake'), false);
+  assert.equal(isDarkDaisyTheme('cyberpunk'), false);
+  assert.equal(isDarkDaisyTheme('retro'), false);
+  assert.equal(isDarkDaisyTheme('caramellatte'), false);
+});
+
+test('readStoredTheme and writeStoredTheme safely persist and validate DaisyUI themes', () => {
   const storage = createMemoryStorage();
-  assert.equal(readStoredPalette(storage), DEFAULT_PALETTE);
+  assert.equal(readStoredTheme(storage), DEFAULT_LIGHT_THEME);
+  assert.equal(readStoredTheme(storage, DEFAULT_DARK_THEME), DEFAULT_DARK_THEME);
 
-  storage.setItem(PALETTE_STORAGE_KEY, 'unknown-palette');
-  assert.equal(readStoredPalette(storage), DEFAULT_PALETTE);
+  storage.setItem(THEME_STORAGE_KEY, 'unknown-theme');
+  assert.equal(readStoredTheme(storage), DEFAULT_LIGHT_THEME);
 
-  writeStoredPalette(storage, 'emerald');
-  assert.equal(readStoredPalette(storage), 'emerald');
-  assert.equal(readStoredPalette(null), DEFAULT_PALETTE);
+  writeStoredTheme(storage, 'caramellatte');
+  assert.equal(readStoredTheme(storage), 'caramellatte');
+
+  writeStoredTheme(storage, 'dracula');
+  assert.equal(readStoredTheme(storage), 'dracula');
+
+  assert.equal(readStoredTheme(null), DEFAULT_LIGHT_THEME);
 });

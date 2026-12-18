@@ -14,7 +14,7 @@ const rulesContent = fs.readFileSync(
   'utf8',
 );
 
-test('firestore.rules enforces /users table auth, seed hashes, and immutable /logs', () => {
+test('firestore.rules enforces /users hierarchy, active checks, seed hashes, and immutable /logs', () => {
   assert.ok(rulesContent.includes("rules_version = '2';"));
   assert.ok(rulesContent.includes('match /{document=**} {\n      allow read, write: if false;'));
   assert.ok(rulesContent.includes('match /users/{userId}'));
@@ -22,12 +22,17 @@ test('firestore.rules enforces /users table auth, seed hashes, and immutable /lo
   assert.ok(rulesContent.includes('isValidSeedUser'));
   assert.ok(rulesContent.includes('7144d45718cf1534c2b62e2f8d07a8b388dcda4d0a74b58850adcd5684ca62a6'));
   assert.ok(rulesContent.includes('6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b'));
-  assert.ok(rulesContent.includes("affectedKeys().hasOnly(['passwordHash', 'updatedAt'])"));
+  assert.ok(rulesContent.includes("affectedKeys().hasOnly(['passwordHash', 'lastLogId', 'updatedAt'])"));
+  assert.ok(rulesContent.includes('canActorManageUser'));
+  assert.ok(rulesContent.includes("targetUserId in ['salim', 'emre', 'yucel', 'ibrahim']"));
+  assert.ok(rulesContent.includes("targetUserId in ['salim', 'emre', 'yucel']"));
+  assert.ok(rulesContent.includes("userId != 'faris'"));
+  assert.ok(rulesContent.includes("get('isActive', true) == true"));
   assert.ok(rulesContent.includes('isAuthorizedUser'));
   assert.ok(rulesContent.includes('isAdminUser'));
-  assert.ok(rulesContent.includes("userId == 'faris' || userId == 'ibrahim'"));
   assert.ok(rulesContent.includes('incoming().isDeleted == false || isAdminUser('));
   assert.ok(rulesContent.includes('match /logs/{logId}'));
+  assert.ok(rulesContent.includes("incoming().action == 'USER_UPDATED'"));
   assert.ok(rulesContent.includes('allow update, delete: if false;'));
 });
 

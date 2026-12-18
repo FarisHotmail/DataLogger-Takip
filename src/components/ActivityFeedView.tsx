@@ -11,6 +11,7 @@ interface ActivityFeedViewProps {
 const ACTION_LABELS: Record<ActivityAction, string> = {
   SESSION_UNLOCKED: 'Oturum Açıldı',
   PASSWORD_CHANGED: 'Şifre Değiştirildi',
+  USER_UPDATED: 'Kullanıcı Yetkisi Güncellendi',
   READER1_UPDATED: '1. Okuyucu Güncellendi',
   READER2_UPDATED: '2. Okuyucu Güncellendi',
   PLATE_ADDED: 'Yeni Plaka Eklendi',

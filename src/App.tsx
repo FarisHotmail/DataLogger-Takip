@@ -6,6 +6,7 @@ import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { CompactKpiBar, type KpiFilterKey } from './components/CompactKpiBar';
 import { DeleteVehicleModal } from './components/DeleteVehicleModal';
 import { LoginModal } from './components/LoginModal';
+import { ManageUserModal } from './components/ManageUserModal';
 import { MonthlySummaryView } from './components/MonthlySummaryView';
 import { NoteModal } from './components/NoteModal';
 import { RegisteredUsersView } from './components/RegisteredUsersView';
@@ -25,8 +26,10 @@ import {
   ensureInitialUsersSeeded,
   fetchRegisteredUsersSummary,
   logSessionUnlock,
+  manageUserAccountWithLog,
   restoreDeletedTargetsWithLog,
   saveReadingWithLog,
+  subscribeCurrentUserAccount,
   subscribeLogs,
   subscribeReadings,
 } from './services/firestoreService';
@@ -40,20 +43,23 @@ import type {
   ReadingRecordDoc,
   ReadingRow,
   RegisteredUserSummary,
+  UserRole,
 } from './types/datalogger';
 import {
   canDeleteVehicles,
+  canManageTargetUser,
   canViewActivityLogs,
   getInitialRegisteredUsers,
 } from './utils/authLogic';
 import { buildExportPayload } from './utils/exportData';
 import {
-  DEFAULT_PALETTE,
-  isValidPalette,
-  readStoredPalette,
-  THEME_STORAGE_KEY,
-  writeStoredPalette,
-  type PaletteId,
+  DEFAULT_DARK_THEME,
+  DEFAULT_LIGHT_THEME,
+  isDarkDaisyTheme,
+  isValidTheme,
+  readStoredTheme,
+  writeStoredTheme,
+  type DaisyThemeId,
 } from './utils/themeLogic';
 import {
   buildReadingId,
@@ -114,20 +120,20 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<AppViewTab>('table');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return false;
-    return (
-      document.documentElement.getAttribute('data-theme') === 'dark' ||
-      document.documentElement.classList.contains('dark')
+  const [theme, setTheme] = useState<DaisyThemeId>(() => {
+    if (typeof document !== 'undefined') {
+      const attr = document.documentElement.getAttribute('data-theme');
+      if (isValidTheme(attr)) return attr;
+    }
+    const prefersDark =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    return readStoredTheme(
+      getLocalStorageSafe(),
+      prefersDark ? DEFAULT_DARK_THEME : DEFAULT_LIGHT_THEME,
     );
   });
-  const [palette, setPalette] = useState<PaletteId>(() => {
-    if (typeof document !== 'undefined') {
-      const attr = document.documentElement.getAttribute('data-palette');
-      if (isValidPalette(attr)) return attr;
-    }
-    return readStoredPalette(getLocalStorageSafe()) ?? DEFAULT_PALETTE;
-  });
+  const isDark = isDarkDaisyTheme(theme);
 
   // Network offline status
   const [isOffline, setIsOffline] = useState<boolean>(() =>
@@ -167,6 +173,8 @@ export default function App() {
   const [isDeleteVehicleOpen, setIsDeleteVehicleOpen] = useState(false);
   const [deleteTargetRow, setDeleteTargetRow] = useState<ReadingRow | null>(null);
   const [noteEditingRow, setNoteEditingRow] = useState<ReadingRow | null>(null);
+  const [managingUser, setManagingUser] =
+    useState<RegisteredUserSummary | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const showToast = useCallback(
@@ -200,23 +208,12 @@ export default function App() {
     };
   }, []);
 
-  // Sync theme to documentElement (data-theme + dark class)
+  // Sync active DaisyUI theme to documentElement (data-theme + .dark) & localStorage
   useEffect(() => {
-    const theme = isDark ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', theme);
-    document.documentElement.classList.toggle('dark', isDark);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [isDark]);
-
-  // Sync palette to documentElement (data-palette) & localStorage
-  useEffect(() => {
-    document.documentElement.setAttribute('data-palette', palette);
-    writeStoredPalette(getLocalStorageSafe(), palette);
-  }, [palette]);
+    document.documentElement.classList.toggle('dark', isDarkDaisyTheme(theme));
+    writeStoredTheme(getLocalStorageSafe(), theme);
+  }, [theme]);
 
   // Listen to browser online/offline transitions
   useEffect(() => {
@@ -240,7 +237,8 @@ export default function App() {
     isChangePasswordOpen ||
     isAddPlateOpen ||
     isDeleteVehicleOpen ||
-    noteEditingRow !== null;
+    noteEditingRow !== null ||
+    managingUser !== null;
 
   useEffect(() => {
     function handleGlobalKeyDown(e: KeyboardEvent) {
@@ -313,6 +311,57 @@ export default function App() {
       setDeleteTargetRow(null);
     }
   }, [isFarisDeleteAllowed]);
+
+  useEffect(() => {
+    if (
+      managingUser &&
+      !canManageTargetUser(session, managingUser.id)
+    ) {
+      setManagingUser(null);
+    }
+  }, [session, managingUser]);
+
+  // Real-time synchronization of current user's role, active status, and password hash
+  const activeSessionUserId = session?.userId ?? null;
+  useEffect(() => {
+    if (!activeSessionUserId) return;
+    const unsubAccount = subscribeCurrentUserAccount(
+      activeSessionUserId,
+      (account) => {
+        if (!account || account.isActive === false) {
+          setSession(null);
+          setManagingUser(null);
+          setBannerError(
+            'Hesabınız yönetici tarafından askıya alındığı için oturumunuz kapatıldı.',
+          );
+          return;
+        }
+        setSession((prev) => {
+          if (!prev || prev.userId !== account.id) return prev;
+          if (account.passwordHash !== prev.authHash) {
+            setBannerError(
+              'Şifreniz yönetici tarafından sıfırlandığı için yeniden giriş yapmanız gerekiyor.',
+            );
+            return null;
+          }
+          if (
+            prev.role !== account.role ||
+            prev.isActive !== (account.isActive !== false)
+          ) {
+            return {
+              ...prev,
+              role: account.role,
+              isActive: account.isActive !== false,
+            };
+          }
+          return prev;
+        });
+      },
+    );
+    return () => {
+      unsubAccount();
+    };
+  }, [activeSessionUserId]);
 
   useEffect(() => {
     if (activeTab !== 'users') return;
@@ -616,6 +665,44 @@ export default function App() {
     [session],
   );
 
+  const handleManageUserSave = useCallback(
+    async ({
+      target,
+      nextRole,
+      nextIsActive,
+      nextPasswordHash,
+    }: {
+      target: RegisteredUserSummary;
+      nextRole: UserRole;
+      nextIsActive: boolean;
+      nextPasswordHash?: string;
+    }) => {
+      if (!session || !canManageTargetUser(session, target.id)) {
+        throw new Error('Bu kullanıcı üzerinde değişiklik yapma yetkiniz yok.');
+      }
+      setIsSaving(true);
+      setBannerError(null);
+      try {
+        const updated = await manageUserAccountWithLog({
+          session,
+          target,
+          nextRole,
+          nextIsActive,
+          nextPasswordHash,
+        });
+        setRegisteredUsers((prev) =>
+          prev.map((u) => (u.id === updated.id ? updated : u)),
+        );
+        showToast({
+          message: `${updated.username} kullanıcı yetkileri güncellendi`,
+        });
+      } finally {
+        setIsSaving(false);
+      }
+    },
+    [session, showToast],
+  );
+
   const handleToggleReader = useCallback(
     async (row: ReadingRow, readerIndex: 1 | 2) => {
       if (!session) {
@@ -882,9 +969,13 @@ export default function App() {
           onFiltersChange={setFilters}
           onResetFilters={() => setFilters(DEFAULT_FILTERS)}
           isDark={isDark}
-          onToggleTheme={() => setIsDark((prev) => !prev)}
-          palette={palette}
-          onPaletteChange={setPalette}
+          onToggleTheme={() =>
+            setTheme((prev) =>
+              isDarkDaisyTheme(prev) ? DEFAULT_LIGHT_THEME : DEFAULT_DARK_THEME,
+            )
+          }
+          theme={theme}
+          onThemeChange={setTheme}
           onOpenAddPlate={handleOpenAddPlate}
           canDeleteVehicles={isFarisDeleteAllowed}
           onOpenDeleteVehicle={() => handleOpenDeleteVehicle()}
@@ -927,7 +1018,12 @@ export default function App() {
         )}
 
         {activeTab === 'users' && (
-          <RegisteredUsersView users={registeredUsers} loading={loadingUsers} />
+          <RegisteredUsersView
+            users={registeredUsers}
+            loading={loadingUsers}
+            session={session}
+            onOpenManageUser={setManagingUser}
+          />
         )}
 
         {activeTab === 'activity' && isAdminFaris && (
@@ -996,6 +1092,13 @@ export default function App() {
         row={noteEditingRow}
         onClose={() => setNoteEditingRow(null)}
         onSave={handleSaveNote}
+      />
+
+      <ManageUserModal
+        target={managingUser}
+        session={session}
+        onClose={() => setManagingUser(null)}
+        onSave={handleManageUserSave}
       />
     </div>
   );
